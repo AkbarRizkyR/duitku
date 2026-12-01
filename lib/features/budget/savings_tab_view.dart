@@ -197,19 +197,9 @@ class _SavingsTabViewState extends ConsumerState<SavingsTabView> {
         Container(
           padding: const EdgeInsets.all(AppSpacing.xl),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: theme.brightness == Brightness.dark
-                  ? const [Color(0xFF134E4A), Color(0xFF0A2E2B)]
-                  : const [AppColors.primary, AppColors.primaryDark],
-            ),
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: theme.brightness == Brightness.dark
-                ? Border.all(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.25),
-                  )
-                : null,
+            color: semantic.heroSurface,
+            borderRadius: BorderRadius.circular(AppRadius.card + 2),
+            border: Border.all(color: semantic.heroDivider),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,82 +208,47 @@ class _SavingsTabViewState extends ConsumerState<SavingsTabView> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'RINGKASAN TABUNGAN',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      letterSpacing: 0.6,
-                      fontWeight: FontWeight.w600,
+                    'Total Tabungan Terkumpul',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: semantic.heroMuted,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm + 2,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(AppRadius.chip),
-                    ),
-                    child: Text(
-                      '${(overallProgress * 100).round()}% Tercapai',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  Text(
+                    '${(overallProgress * 100).round()}% tercapai',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: const Color(0xFF4ADE80),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'Total Tabungan Terkumpul',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.85),
-                ),
-              ),
-              const SizedBox(height: 2),
+              const SizedBox(height: AppSpacing.sm),
               Text(
                 CurrencyFormatter.format(totalSaved),
                 style: theme.textTheme.displayMedium?.copyWith(
-                  color: Colors.white,
+                  color: semantic.heroOnSurface,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               Text(
-                'dari target total ${CurrencyFormatter.format(totalTarget)}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.85),
+                'dari target ${CurrencyFormatter.format(totalTarget)} · sisa ${CurrencyFormatter.format(totalRemaining)}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: semantic.heroMuted,
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
               ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadius.chip),
                 child: SizedBox(
-                  height: 8,
+                  height: 7,
                   child: LinearProgressIndicator(
                     value: overallProgress,
-                    backgroundColor: Colors.white.withValues(alpha: 0.22),
-                    valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                    backgroundColor: semantic.heroDivider,
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      Color(0xFF34D399),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Terkumpul ${(overallProgress * 100).round()}%',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.85),
-                    ),
-                  ),
-                  Text(
-                    'Sisa ${CurrencyFormatter.format(totalRemaining)}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.85),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),

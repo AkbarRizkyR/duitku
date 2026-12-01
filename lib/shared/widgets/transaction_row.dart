@@ -16,6 +16,8 @@ class TransactionRow extends StatelessWidget {
     required this.walletName,
     this.toWalletName,
     this.onTap,
+    this.wrappedInCard = false,
+    this.showTimeOnly = false,
   });
 
   final TransactionItem transaction;
@@ -23,6 +25,8 @@ class TransactionRow extends StatelessWidget {
   final String walletName;
   final String? toWalletName;
   final VoidCallback? onTap;
+  final bool wrappedInCard;
+  final bool showTimeOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +41,9 @@ class TransactionRow extends StatelessWidget {
             toWalletName != null
         ? '$walletName → $toWalletName'
         : walletName;
-    final dateText = _formatShortDateOrTime(transaction.date);
+    final dateText = showTimeOnly
+        ? AppDateUtils.timeLabel(transaction.date)
+        : _formatShortDateOrTime(transaction.date);
 
     final (amountText, amountColor) = switch (transaction.type) {
       TransactionType.income => (
@@ -46,7 +52,7 @@ class TransactionRow extends StatelessWidget {
         ),
       TransactionType.expense => (
           CurrencyFormatter.format(-transaction.amount, signed: true),
-          semantic.expense,
+          theme.colorScheme.onSurface,
         ),
       TransactionType.transfer => (
           CurrencyFormatter.format(transaction.amount),
@@ -54,12 +60,11 @@ class TransactionRow extends StatelessWidget {
         ),
     };
 
-    return AppCard(
+    final rowContent = Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md + 2,
-        vertical: AppSpacing.md,
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.md + 2,
       ),
-      onTap: onTap,
       child: Row(
         children: [
           CategoryIconBox(
@@ -80,10 +85,10 @@ class TransactionRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '$subtitleLeft • $dateText',
+                  showTimeOnly ? subtitleLeft : '$subtitleLeft · $dateText',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: semantic.textSecondary,
                   ),
                 ),
@@ -91,15 +96,43 @@ class TransactionRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          Text(
-            amountText,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: amountColor,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                amountText,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: amountColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (showTimeOnly) ...[
+                const SizedBox(height: 2),
+                Text(
+                  dateText,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: semantic.textSecondary,
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
+    );
+
+    if (wrappedInCard) {
+      return AppCard(
+        padding: EdgeInsets.zero,
+        onTap: onTap,
+        child: rowContent,
+      );
+    }
+
+    return InkWell(
+      onTap: onTap,
+      child: rowContent,
     );
   }
 

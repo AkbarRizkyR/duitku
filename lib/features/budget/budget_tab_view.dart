@@ -9,6 +9,7 @@ import '../../core/data/finance_store.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_utils.dart';
 import '../../shared/widgets/app_card.dart';
+import '../../shared/widgets/app_month_switcher.dart';
 import '../../shared/widgets/category_icon_box.dart';
 
 class BudgetTabView extends ConsumerStatefulWidget {
@@ -219,46 +220,10 @@ class _BudgetTabViewState extends ConsumerState<BudgetTabView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Pemilih Bulan
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            _CircleNavButton(
-              icon: Icons.chevron_left_rounded,
-              tooltip: 'Bulan sebelumnya',
-              onTap: () => _changeMonth(-1),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md + 2,
-                vertical: AppSpacing.sm,
-              ),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(AppRadius.chip),
-                border: Border.all(color: theme.colorScheme.outline),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.calendar_month_outlined,
-                    size: 18,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    AppDateUtils.monthLabel(_selectedMonth),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ],
-              ),
-            ),
-            _CircleNavButton(
-              icon: Icons.chevron_right_rounded,
-              tooltip: 'Bulan berikutnya',
-              onTap: () => _changeMonth(1),
-            ),
-          ],
+        AppMonthSwitcher(
+          label: AppDateUtils.monthLabel(_selectedMonth),
+          onPrevious: () => _changeMonth(-1),
+          onNext: () => _changeMonth(1),
         ),
         const SizedBox(height: AppSpacing.lg),
         // Kartu Ringkasan Sisa Anggaran
@@ -495,39 +460,6 @@ class _AnimatedProgressBar extends StatelessWidget {
               valueColor: AlwaysStoppedAnimation<Color>(color),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _CircleNavButton extends StatelessWidget {
-  const _CircleNavButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: theme.colorScheme.surface,
-      shape: CircleBorder(side: BorderSide(color: theme.colorScheme.outline)),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: Tooltip(
-          message: tooltip,
-          child: SizedBox(
-            width: 40,
-            height: 40,
-            child: Icon(icon, size: 22),
-          ),
         ),
       ),
     );

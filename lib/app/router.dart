@@ -13,6 +13,7 @@ import '../features/budget/saving_goal_detail_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/history/history_screen.dart';
 import '../features/reports/reports_screen.dart';
+import '../features/settings/edit_profile_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/transactions/add_transaction_screen.dart';
 import '../features/transactions/transaction_detail_screen.dart';
@@ -224,6 +225,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _slideHorizontalPage(
           state,
           const SettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/settings/profile',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) => _slideHorizontalPage(
+          state,
+          const EditProfileScreen(),
         ),
       ),
       GoRoute(

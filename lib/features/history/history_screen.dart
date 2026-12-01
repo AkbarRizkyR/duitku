@@ -9,7 +9,7 @@ import '../../core/data/finance_store.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_utils.dart';
 import '../../shared/widgets/app_card.dart';
-import '../../shared/widgets/category_icon_box.dart';
+import '../../shared/widgets/transaction_row.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
@@ -251,72 +251,26 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    // Quick insight card
-                    AppCard(
-                      padding: const EdgeInsets.all(AppSpacing.md + 2),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              Icons.insights_rounded,
-                              size: 20,
-                              color: theme.colorScheme.primary,
-                            ),
+                    // Compact net cashflow summary strip
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Arus kas bersih · ${filtered.length} transaksi',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: semantic.textSecondary,
                           ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Arus Kas Bersih',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: semantic.textSecondary,
-                                  ),
-                                ),
-                                Text(
-                                  CurrencyFormatter.format(
-                                    netCashflow,
-                                    signed: true,
-                                  ),
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    color: netCashflow >= 0
-                                        ? theme.colorScheme.primary
-                                        : semantic.expense,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
+                        ),
+                        Text(
+                          CurrencyFormatter.format(netCashflow, signed: true),
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: netCashflow >= 0
+                                ? semantic.income
+                                : semantic.expense,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md - 2,
-                              vertical: AppSpacing.xs,
-                            ),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primaryContainer,
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.chip),
-                            ),
-                            child: Text(
-                              '${filtered.length} transaksi',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -394,7 +348,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     });
                     final headerTitle =
                         AppDateUtils.dateGroupHeader(group.date);
-                    final isToday = headerTitle == 'Hari ini';
 
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -407,53 +360,26 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      color: isToday
-                                          ? theme.colorScheme.primary
-                                          : semantic.textSecondary,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  Text(
-                                    headerTitle,
-                                    style:
-                                        theme.textTheme.titleMedium?.copyWith(
-                                      color: semantic.textSecondary,
-                                    ),
-                                  ),
-                                ],
+                              Text(
+                                headerTitle,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: semantic.textSecondary,
+                                ),
                               ),
                               if (groupNet != 0)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.sm,
-                                    vertical: 2,
+                                Text(
+                                  CurrencyFormatter.format(
+                                    groupNet,
+                                    signed: true,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: (groupNet > 0
-                                            ? semantic.income
-                                            : semantic.expense)
-                                        .withValues(alpha: 0.12),
-                                    borderRadius:
-                                        BorderRadius.circular(AppRadius.chip),
-                                  ),
-                                  child: Text(
-                                    CurrencyFormatter.format(
-                                      groupNet,
-                                      signed: true,
-                                    ),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: groupNet > 0
-                                          ? semantic.income
-                                          : semantic.expense,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: groupNet > 0
+                                        ? semantic.income
+                                        : semantic.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
                             ],
@@ -468,9 +394,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                 if (i > 0)
                                   Divider(
                                     height: 1,
+                                    indent: 68,
                                     color: theme.colorScheme.outline,
                                   ),
-                                _HistoryGroupedRow(
+                                TransactionRow(
                                   transaction: group.items[i],
                                   category: state
                                       .findCategory(group.items[i].categoryId),
@@ -486,6 +413,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                               )
                                               ?.name
                                           : null,
+                                  showTimeOnly: true,
                                   onTap: () => context.push(
                                     '/transactions/${group.items[i].id}',
                                   ),
@@ -532,126 +460,6 @@ class _DateGroup {
 
   final DateTime date;
   final List<TransactionItem> items;
-}
-
-class _HistoryGroupedRow extends StatelessWidget {
-  const _HistoryGroupedRow({
-    required this.transaction,
-    required this.category,
-    required this.walletName,
-    this.toWalletName,
-    required this.onTap,
-  });
-
-  final TransactionItem transaction;
-  final CategoryItem? category;
-  final String walletName;
-  final String? toWalletName;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semantic = context.semanticColors;
-
-    final title = transaction.note.isNotEmpty
-        ? transaction.note
-        : (category?.name ?? 'Transaksi');
-    final walletLabel =
-        transaction.type == TransactionType.transfer && toWalletName != null
-            ? '$walletName → $toWalletName'
-            : walletName;
-
-    final (amountText, amountColor) = switch (transaction.type) {
-      TransactionType.income => (
-          CurrencyFormatter.format(transaction.amount, signed: true),
-          semantic.income,
-        ),
-      TransactionType.expense => (
-          CurrencyFormatter.format(-transaction.amount, signed: true),
-          semantic.expense,
-        ),
-      TransactionType.transfer => (
-          CurrencyFormatter.format(transaction.amount),
-          semantic.saving,
-        ),
-    };
-
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md + 2,
-          vertical: AppSpacing.md,
-        ),
-        child: Row(
-          children: [
-            CategoryIconBox(
-              icon: CategoryIcons.resolve(category?.iconKey ?? 'more_horiz'),
-              color: category?.color ?? AppColors.categoryOther,
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.account_balance_wallet_outlined,
-                        size: 13,
-                        color: semantic.textSecondary,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          walletLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: semantic.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  amountText,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: amountColor,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  AppDateUtils.timeLabel(transaction.date),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: semantic.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _FilterPill extends StatelessWidget {

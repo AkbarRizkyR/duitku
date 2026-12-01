@@ -11,6 +11,8 @@ import '../../core/data/finance_store.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_utils.dart';
 import '../../shared/widgets/app_card.dart';
+import '../../shared/widgets/app_month_switcher.dart';
+import '../../shared/widgets/app_segmented_control.dart';
 import '../../shared/widgets/category_icon_box.dart';
 
 enum _ReportPeriod { weekly, monthly, yearly }
@@ -113,78 +115,32 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             children: [
               Text('Laporan Keuangan', style: theme.textTheme.titleLarge),
               const SizedBox(height: AppSpacing.md),
-              // Pemilih Bulan
-              AppCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xs + 2,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    IconButton(
-                      tooltip: 'Periode sebelumnya',
-                      onPressed: _period == _ReportPeriod.weekly
-                          ? null
-                          : () => _shiftPeriod(-1),
-                      icon: const Icon(Icons.chevron_left_rounded),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.calendar_month_outlined,
-                          size: 18,
-                          color: theme.colorScheme.primary,
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          _periodLabel(),
-                          style: theme.textTheme.titleMedium,
-                        ),
-                      ],
-                    ),
-                    IconButton(
-                      tooltip: 'Periode berikutnya',
-                      onPressed: _period == _ReportPeriod.weekly
-                          ? null
-                          : () => _shiftPeriod(1),
-                      icon: const Icon(Icons.chevron_right_rounded),
-                    ),
-                  ],
-                ),
+              // Pemilih Periode
+              AppMonthSwitcher(
+                label: _periodLabel(),
+                enabled: _period != _ReportPeriod.weekly,
+                onPrevious: () => _shiftPeriod(-1),
+                onNext: () => _shiftPeriod(1),
               ),
               const SizedBox(height: AppSpacing.sm + 2),
               // Toggle Periode: Mingguan | Bulanan | Tahunan
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.input),
-                  border: Border.all(color: theme.colorScheme.outline),
-                ),
-                child: Row(
-                  children: [
-                    _PeriodTab(
-                      label: 'Mingguan',
-                      selected: _period == _ReportPeriod.weekly,
-                      onTap: () =>
-                          setState(() => _period = _ReportPeriod.weekly),
-                    ),
-                    _PeriodTab(
-                      label: 'Bulanan',
-                      selected: _period == _ReportPeriod.monthly,
-                      onTap: () =>
-                          setState(() => _period = _ReportPeriod.monthly),
-                    ),
-                    _PeriodTab(
-                      label: 'Tahunan',
-                      selected: _period == _ReportPeriod.yearly,
-                      onTap: () =>
-                          setState(() => _period = _ReportPeriod.yearly),
-                    ),
-                  ],
-                ),
+              AppSegmentedControl<_ReportPeriod>(
+                selected: _period,
+                onChanged: (next) => setState(() => _period = next),
+                items: const [
+                  AppSegmentItem(
+                    value: _ReportPeriod.weekly,
+                    label: 'Mingguan',
+                  ),
+                  AppSegmentItem(
+                    value: _ReportPeriod.monthly,
+                    label: 'Bulanan',
+                  ),
+                  AppSegmentItem(
+                    value: _ReportPeriod.yearly,
+                    label: 'Tahunan',
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpacing.lg),
               // Kartu Ringkasan Arus Kas Bersih
@@ -192,44 +148,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 10,
-                              height: 10,
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.primary,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Text(
-                              'Arus Kas Bersih',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm + 2,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(AppRadius.chip),
-                          ),
-                          child: Text(
-                            'Hemat ${savingRate.toStringAsFixed(0)}%',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      'Arus Kas Bersih',
+                      style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Row(
@@ -278,7 +199,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                             Text(
                               '${savingRate.toStringAsFixed(1)}%',
                               style: theme.textTheme.titleMedium?.copyWith(
-                                color: semantic.saving,
+                                color: theme.colorScheme.primary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ],
@@ -463,48 +387,6 @@ class _CategorySlice {
   final CategoryItem? category;
   final int amount;
   final double percent;
-}
-
-class _PeriodTab extends StatelessWidget {
-  const _PeriodTab({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semantic = context.semanticColors;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? theme.colorScheme.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadius.input - 2),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontSize: 13,
-              color: selected
-                  ? theme.colorScheme.onPrimary
-                  : semantic.textSecondary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _FlowMetricTile extends StatelessWidget {

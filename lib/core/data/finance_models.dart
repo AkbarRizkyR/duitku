@@ -10,24 +10,30 @@ class WalletItem {
     required this.name,
     required this.balance,
     required this.iconKey,
+    this.colorValue,
   });
 
   final String id;
   final String name;
   final int balance;
   final String iconKey;
+  final int? colorValue;
+
+  Color? get color => colorValue != null ? Color(colorValue!) : null;
 
   WalletItem copyWith({
     String? id,
     String? name,
     int? balance,
     String? iconKey,
+    int? colorValue,
   }) {
     return WalletItem(
       id: id ?? this.id,
       name: name ?? this.name,
       balance: balance ?? this.balance,
       iconKey: iconKey ?? this.iconKey,
+      colorValue: colorValue ?? this.colorValue,
     );
   }
 
@@ -36,6 +42,7 @@ class WalletItem {
         'name': name,
         'balance': balance,
         'iconKey': iconKey,
+        if (colorValue != null) 'colorValue': colorValue,
       };
 
   factory WalletItem.fromJson(Map<String, dynamic> json) => WalletItem(
@@ -43,6 +50,7 @@ class WalletItem {
         name: json['name'] as String,
         balance: json['balance'] as int,
         iconKey: json['iconKey'] as String? ?? 'wallet',
+        colorValue: json['colorValue'] as int?,
       );
 }
 
@@ -336,11 +344,35 @@ class CategoryIcons {
         return Icons.savings_rounded;
       case 'account_balance':
         return Icons.account_balance_rounded;
+      case 'ewallet':
+        return Icons.qr_code_2_rounded;
+      case 'smartphone':
+        return Icons.smartphone_rounded;
+      case 'contactless':
+        return Icons.contactless_rounded;
+      case 'credit_card':
+        return Icons.credit_card_rounded;
+      case 'trending_up':
+        return Icons.trending_up_rounded;
+      case 'diamond':
+        return Icons.diamond_outlined;
       case 'wallet':
         return Icons.account_balance_wallet_rounded;
       default:
         return Icons.grid_view_rounded;
     }
+  }
+
+  static String walletTypeLabel(String iconKey) {
+    return switch (iconKey) {
+      'account_balance' => 'Bank',
+      'ewallet' || 'smartphone' => 'E-Money',
+      'payments' => 'Tunai',
+      'credit_card' || 'contactless' => 'Kartu',
+      'trending_up' || 'diamond' => 'Investasi',
+      'savings' => 'Tabungan',
+      _ => 'Dompet',
+    };
   }
 
   static List<CategoryItem> defaultCategories() => [

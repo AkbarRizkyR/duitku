@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -8,163 +7,13 @@ import '../../app/theme/app_spacing.dart';
 import '../../core/data/finance_models.dart';
 import '../../core/data/finance_store.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../shared/widgets/add_wallet_sheet.dart';
 import '../../shared/widgets/app_card.dart';
+import '../../shared/widgets/app_toast.dart';
+import '../../shared/widgets/user_avatar.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
-
-  Future<void> _editNameDialog(
-    BuildContext context,
-    WidgetRef ref,
-    String currentName,
-  ) async {
-    final controller = TextEditingController(text: currentName);
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Ubah Nama'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Nama panggilan'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () async {
-              await ref
-                  .read(financeProvider.notifier)
-                  .setUserName(controller.text);
-              if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-  }
-
-  Future<void> _showAddWalletSheet(BuildContext context, WidgetRef ref) async {
-    final nameController = TextEditingController();
-    final balanceController = TextEditingController(text: '0');
-    String selectedIcon = 'wallet';
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.bottomSheet),
-        ),
-      ),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final theme = Theme.of(context);
-            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                  AppSpacing.lg + bottomInset,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.outline,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text('Tambah Dompet', style: theme.textTheme.titleLarge),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Nama Dompet',
-                        hintText: 'Contoh: Rekening Mandiri / GoPay',
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: balanceController,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                        labelText: 'Saldo Awal (Rp)',
-                        prefixText: 'Rp ',
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      children: [
-                        ChoiceChip(
-                          label: const Text('Dompet'),
-                          selected: selectedIcon == 'wallet',
-                          onSelected: (_) =>
-                              setSheetState(() => selectedIcon = 'wallet'),
-                        ),
-                        ChoiceChip(
-                          label: const Text('Bank'),
-                          selected: selectedIcon == 'account_balance',
-                          onSelected: (_) => setSheetState(
-                            () => selectedIcon = 'account_balance',
-                          ),
-                        ),
-                        ChoiceChip(
-                          label: const Text('Tunai'),
-                          selected: selectedIcon == 'payments',
-                          onSelected: (_) =>
-                              setSheetState(() => selectedIcon = 'payments'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    ElevatedButton(
-                      onPressed: () async {
-                        final name = nameController.text.trim();
-                        final balance =
-                            int.tryParse(balanceController.text) ?? 0;
-                        if (name.isEmpty) return;
-
-                        await ref.read(financeProvider.notifier).addWallet(
-                              name: name,
-                              balance: balance,
-                              iconKey: selectedIcon,
-                            );
-                        if (sheetContext.mounted) {
-                          Navigator.of(sheetContext).pop();
-                        }
-                      },
-                      child: const Text('Simpan Dompet'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    nameController.dispose();
-    balanceController.dispose();
-  }
 
   Future<void> _confirmReset(BuildContext context, WidgetRef ref) async {
     final semantic = context.semanticColors;
@@ -192,11 +41,11 @@ class SettingsScreen extends ConsumerWidget {
     if (confirmed != true || !context.mounted) return;
     await ref.read(financeProvider.notifier).resetToSeedData();
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Data berhasil dikembalikan ke contoh awal.'),
-        duration: Duration(seconds: 3),
-      ),
+    AppToast.show(
+      context,
+      message: 'Data dikembalikan ke awal',
+      type: AppToastType.info,
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -220,24 +69,84 @@ class SettingsScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Profil
-              _SectionTitle(title: 'Profil'),
+              // Profil & Data Diri
+              _SectionTitle(title: 'Profil & Data Diri'),
               AppCard(
-                padding: EdgeInsets.zero,
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: theme.colorScheme.primaryContainer,
-                    foregroundColor: theme.colorScheme.primary,
-                    child: Text(
-                      state.userName.isNotEmpty
-                          ? state.userName[0].toUpperCase()
-                          : 'D',
+                onTap: () => context.push('/settings/profile'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        UserAvatar(
+                          name: state.userName,
+                          avatarBase64: state.userAvatarBase64,
+                          colorValue: state.userAvatarColorValue,
+                          size: 56,
+                          borderColor: theme.colorScheme.outline,
+                        ),
+                        const SizedBox(width: AppSpacing.md + 2),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                state.userName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                state.userEmail,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: semantic.textSecondary,
+                                ),
+                              ),
+                              if (state.userJob.isNotEmpty ||
+                                  state.userPhone.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  [
+                                    if (state.userJob.isNotEmpty) state.userJob,
+                                    if (state.userPhone.isNotEmpty)
+                                      state.userPhone,
+                                  ].join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: semantic.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: semantic.textSecondary,
+                        ),
+                      ],
                     ),
-                  ),
-                  title: Text(state.userName, style: theme.textTheme.titleMedium),
-                  subtitle: const Text('Ketuk untuk ubah nama'),
-                  trailing: const Icon(Icons.edit_outlined, size: 20),
-                  onTap: () => _editNameDialog(context, ref, state.userName),
+                    if (state.userBio.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Divider(height: 1, color: theme.colorScheme.outline),
+                      const SizedBox(height: AppSpacing.sm + 2),
+                      Text(
+                        state.userBio,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: semantic.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
@@ -292,7 +201,7 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   _SectionTitle(title: 'Dompet (${state.wallets.length})'),
                   TextButton.icon(
-                    onPressed: () => _showAddWalletSheet(context, ref),
+                    onPressed: () => showAddWalletSheet(context, ref),
                     icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text('Tambah'),
                   ),
@@ -306,8 +215,11 @@ class SettingsScreen extends ConsumerWidget {
                       if (i > 0) const Divider(height: 1),
                       ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: theme.colorScheme.primaryContainer,
-                          foregroundColor: theme.colorScheme.primary,
+                          backgroundColor: (state.wallets[i].color ??
+                                  theme.colorScheme.primary)
+                              .withValues(alpha: 0.14),
+                          foregroundColor: state.wallets[i].color ??
+                              theme.colorScheme.primary,
                           child: Icon(
                             CategoryIcons.resolve(state.wallets[i].iconKey),
                             size: 20,
@@ -316,6 +228,12 @@ class SettingsScreen extends ConsumerWidget {
                         title: Text(
                           state.wallets[i].name,
                           style: theme.textTheme.titleMedium,
+                        ),
+                        subtitle: Text(
+                          CategoryIcons.walletTypeLabel(
+                            state.wallets[i].iconKey,
+                          ),
+                          style: theme.textTheme.bodySmall,
                         ),
                         trailing: Text(
                           CurrencyFormatter.format(state.wallets[i].balance),

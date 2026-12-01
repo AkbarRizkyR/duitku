@@ -33,11 +33,11 @@ class AppTheme {
         brightness: Brightness.dark,
         colorScheme: const ColorScheme.dark(
           primary: AppColors.darkPrimary,
-          onPrimary: Color(0xFF0E1116),
+          onPrimary: Color(0xFF0A1411),
           primaryContainer: AppColors.darkPrimaryContainer,
           onPrimaryContainer: AppColors.darkPrimary,
           secondary: AppColors.darkSaving,
-          onSecondary: Color(0xFF0E1116),
+          onSecondary: Color(0xFF0A1411),
           error: AppColors.darkExpense,
           onError: Colors.white,
           surface: AppColors.darkSurface,
@@ -86,16 +86,14 @@ class AppTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          side: isDark
-              ? BorderSide(color: colorScheme.outline)
-              : BorderSide.none,
+          side: BorderSide(color: colorScheme.outline),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: colorScheme.primary,
           foregroundColor: colorScheme.onPrimary,
-          disabledBackgroundColor: colorScheme.outline,
+          disabledBackgroundColor: semanticColors.surfaceSubtle,
           disabledForegroundColor: semanticColors.textDisabled,
           minimumSize: const Size(double.infinity, 52),
           elevation: 0,
@@ -107,9 +105,9 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: colorScheme.primary,
+          foregroundColor: textPrimary,
           minimumSize: const Size(double.infinity, 52),
-          side: BorderSide(color: colorScheme.primary),
+          side: BorderSide(color: colorScheme.outline),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.button),
           ),
@@ -124,10 +122,10 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: colorScheme.surface,
+        fillColor: semanticColors.surfaceSubtle,
         prefixIconColor: semanticColors.textSecondary,
         suffixIconColor: semanticColors.textSecondary,
-        hintStyle: textTheme.bodyLarge?.copyWith(
+        hintStyle: textTheme.bodyMedium?.copyWith(
           color: semanticColors.textDisabled,
         ),
         contentPadding: const EdgeInsets.symmetric(
@@ -136,11 +134,11 @@ class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.input),
-          borderSide: BorderSide(color: colorScheme.outline),
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.input),
-          borderSide: BorderSide(color: colorScheme.outline),
+          borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.input),
@@ -165,11 +163,11 @@ class AppTheme {
         space: 1,
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: colorScheme.surface,
+        backgroundColor: semanticColors.surfaceSubtle,
         selectedColor: colorScheme.primaryContainer,
         showCheckmark: false,
         shape: const StadiumBorder(),
-        side: BorderSide(color: colorScheme.outline),
+        side: BorderSide.none,
         labelStyle: textTheme.labelSmall?.copyWith(color: textPrimary),
         secondaryLabelStyle: textTheme.labelSmall?.copyWith(
           color: colorScheme.primary,
@@ -178,11 +176,11 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark ? const Color(0xFF232832) : AppColors.textPrimary,
+        backgroundColor: isDark ? const Color(0xFF232B27) : AppColors.heroSurface,
         contentTextStyle: textTheme.bodyMedium?.copyWith(
           color: Colors.white,
         ),
-        actionTextColor: isDark ? AppColors.darkPrimary : const Color(0xFF5EEAD4),
+        actionTextColor: isDark ? AppColors.darkPrimary : const Color(0xFF6EE7B7),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.button),
         ),

@@ -15,6 +15,11 @@ class FinanceState {
     required this.userName,
     required this.userEmail,
     required this.userPassword,
+    this.userPhone = '',
+    this.userJob = '',
+    this.userBio = '',
+    this.userAvatarBase64,
+    this.userAvatarColorValue,
     required this.hasCompletedOnboarding,
     required this.isLoggedIn,
     required this.biometricEnabled,
@@ -30,6 +35,11 @@ class FinanceState {
   final String userName;
   final String userEmail;
   final String userPassword;
+  final String userPhone;
+  final String userJob;
+  final String userBio;
+  final String? userAvatarBase64;
+  final int? userAvatarColorValue;
   final bool hasCompletedOnboarding;
   final bool isLoggedIn;
   final bool biometricEnabled;
@@ -84,6 +94,12 @@ class FinanceState {
     String? userName,
     String? userEmail,
     String? userPassword,
+    String? userPhone,
+    String? userJob,
+    String? userBio,
+    String? userAvatarBase64,
+    bool clearAvatar = false,
+    int? userAvatarColorValue,
     bool? hasCompletedOnboarding,
     bool? isLoggedIn,
     bool? biometricEnabled,
@@ -99,6 +115,12 @@ class FinanceState {
       userName: userName ?? this.userName,
       userEmail: userEmail ?? this.userEmail,
       userPassword: userPassword ?? this.userPassword,
+      userPhone: userPhone ?? this.userPhone,
+      userJob: userJob ?? this.userJob,
+      userBio: userBio ?? this.userBio,
+      userAvatarBase64:
+          clearAvatar ? null : (userAvatarBase64 ?? this.userAvatarBase64),
+      userAvatarColorValue: userAvatarColorValue ?? this.userAvatarColorValue,
       hasCompletedOnboarding:
           hasCompletedOnboarding ?? this.hasCompletedOnboarding,
       isLoggedIn: isLoggedIn ?? this.isLoggedIn,
@@ -143,6 +165,11 @@ class FinanceNotifier extends Notifier<FinanceState> {
         userName: jsonMap['userName'] as String? ?? 'Akbar',
         userEmail: jsonMap['userEmail'] as String? ?? 'akbar@duitku.id',
         userPassword: jsonMap['userPassword'] as String? ?? '123456',
+        userPhone: jsonMap['userPhone'] as String? ?? '',
+        userJob: jsonMap['userJob'] as String? ?? '',
+        userBio: jsonMap['userBio'] as String? ?? '',
+        userAvatarBase64: jsonMap['userAvatarBase64'] as String?,
+        userAvatarColorValue: jsonMap['userAvatarColorValue'] as int?,
         hasCompletedOnboarding:
             jsonMap['hasCompletedOnboarding'] as bool? ?? false,
         isLoggedIn: jsonMap['isLoggedIn'] as bool? ?? false,
@@ -176,6 +203,11 @@ class FinanceNotifier extends Notifier<FinanceState> {
       'userName': next.userName,
       'userEmail': next.userEmail,
       'userPassword': next.userPassword,
+      'userPhone': next.userPhone,
+      'userJob': next.userJob,
+      'userBio': next.userBio,
+      'userAvatarBase64': next.userAvatarBase64,
+      'userAvatarColorValue': next.userAvatarColorValue,
       'hasCompletedOnboarding': next.hasCompletedOnboarding,
       'isLoggedIn': next.isLoggedIn,
       'biometricEnabled': next.biometricEnabled,
@@ -393,20 +425,23 @@ class FinanceNotifier extends Notifier<FinanceState> {
     await _persist(next);
   }
 
-  Future<void> addWallet({
+  Future<WalletItem> addWallet({
     required String name,
     required int balance,
     required String iconKey,
+    int? colorValue,
   }) async {
     final wallet = WalletItem(
       id: 'w_${DateTime.now().microsecondsSinceEpoch}',
       name: name.trim(),
       balance: balance,
       iconKey: iconKey,
+      colorValue: colorValue,
     );
     final next = state.copyWith(wallets: [...state.wallets, wallet]);
     state = next;
     await _persist(next);
+    return wallet;
   }
 
   Future<void> resetToSeedData() async {
@@ -472,6 +507,32 @@ class FinanceNotifier extends Notifier<FinanceState> {
 
   Future<void> updatePassword(String newPassword) async {
     final next = state.copyWith(userPassword: newPassword);
+    state = next;
+    await _persist(next);
+  }
+
+  Future<void> updateProfile({
+    required String userName,
+    required String userEmail,
+    required String userPhone,
+    required String userJob,
+    required String userBio,
+    String? userAvatarBase64,
+    bool clearAvatar = false,
+    int? userAvatarColorValue,
+  }) async {
+    final cleanName = userName.trim();
+    final cleanEmail = userEmail.trim();
+    final next = state.copyWith(
+      userName: cleanName.isNotEmpty ? cleanName : state.userName,
+      userEmail: cleanEmail.isNotEmpty ? cleanEmail : state.userEmail,
+      userPhone: userPhone.trim(),
+      userJob: userJob.trim(),
+      userBio: userBio.trim(),
+      userAvatarBase64: userAvatarBase64,
+      clearAvatar: clearAvatar,
+      userAvatarColorValue: userAvatarColorValue,
+    );
     state = next;
     await _persist(next);
   }

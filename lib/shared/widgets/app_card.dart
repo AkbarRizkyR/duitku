@@ -8,11 +8,15 @@ class AppCard extends StatefulWidget {
     required this.child,
     this.padding = const EdgeInsets.all(AppSpacing.lg),
     this.onTap,
+    this.color,
+    this.borderColor,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
+  final Color? color;
+  final Color? borderColor;
 
   @override
   State<AppCard> createState() => _AppCardState();
@@ -24,22 +28,15 @@ class _AppCardState extends State<AppCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     final decoration = BoxDecoration(
-      color: theme.colorScheme.surface,
+      color: widget.color ?? theme.colorScheme.surface,
       borderRadius: BorderRadius.circular(AppRadius.card),
-      border: isDark ? Border.all(color: theme.colorScheme.outline) : null,
-      boxShadow: isDark
-          ? null
-          : const [
-              BoxShadow(
-                color: Color(0x0F101828),
-                blurRadius: 8,
-                offset: Offset(0, 2),
-              ),
-            ],
+      border: Border.all(
+        color: widget.borderColor ?? theme.colorScheme.outline,
+        width: 1,
+      ),
     );
 
     if (widget.onTap == null) {
@@ -52,8 +49,8 @@ class _AppCardState extends State<AppCard> {
     }
 
     return AnimatedScale(
-      scale: (_pressed && !reduceMotion) ? 0.985 : 1.0,
-      duration: const Duration(milliseconds: 120),
+      scale: (_pressed && !reduceMotion) ? 0.988 : 1.0,
+      duration: const Duration(milliseconds: 110),
       curve: Curves.easeOut,
       child: Container(
         clipBehavior: Clip.antiAlias,

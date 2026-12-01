@@ -9,6 +9,7 @@ import '../../core/data/finance_store.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_utils.dart';
 import '../../shared/widgets/app_card.dart';
+import '../../shared/widgets/app_toast.dart';
 import '../../shared/widgets/category_icon_box.dart';
 
 class TransactionDetailScreen extends ConsumerWidget {
@@ -56,17 +57,14 @@ class TransactionDetailScreen extends ConsumerWidget {
     await notifier.deleteTransaction(tx.id);
 
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Transaksi dihapus.'),
-        duration: const Duration(seconds: 3),
-        action: SnackBarAction(
-          label: 'Urungkan',
-          onPressed: () {
-            notifier.restoreTransaction(tx);
-          },
-        ),
-      ),
+    AppToast.show(
+      context,
+      message: 'Transaksi dihapus',
+      subtitle: CurrencyFormatter.format(tx.amount),
+      type: AppToastType.danger,
+      actionLabel: 'Urungkan',
+      onAction: () => notifier.restoreTransaction(tx),
+      duration: const Duration(seconds: 1),
     );
     context.pop();
   }
