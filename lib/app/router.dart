@@ -99,7 +99,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: '/login',
+    initialLocation: '/onboarding',
     refreshListenable: authRefresh,
     redirect: (context, state) {
       final finance = ref.read(financeProvider);

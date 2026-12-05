@@ -14,13 +14,22 @@ class UserAvatar extends StatelessWidget {
   });
 
   final String name;
+
+  /// Mendukung URL publik Supabase Storage (`https://...`) maupun string base64.
   final String? avatarBase64;
   final int? colorValue;
   final double size;
   final Color? borderColor;
 
+  bool get _isNetworkUrl =>
+      avatarBase64 != null &&
+      (avatarBase64!.startsWith('http://') ||
+          avatarBase64!.startsWith('https://'));
+
   Uint8List? _decodeBytes() {
-    if (avatarBase64 == null || avatarBase64!.isEmpty) return null;
+    if (avatarBase64 == null || avatarBase64!.isEmpty || _isNetworkUrl) {
+      return null;
+    }
     try {
       return base64Decode(avatarBase64!);
     } catch (_) {
@@ -40,6 +49,41 @@ class UserAvatar extends StatelessWidget {
         ? Colors.white
         : theme.colorScheme.primary;
 
+    Widget content;
+    if (_isNetworkUrl) {
+      content = Image.network(
+        avatarBase64!,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Text(
+          initial,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontSize: size * 0.4,
+            color: fgColor,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+    } else if (bytes != null) {
+      content = Image.memory(
+        bytes,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+      );
+    } else {
+      content = Text(
+        initial,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontSize: size * 0.4,
+          color: fgColor,
+          fontWeight: FontWeight.w700,
+        ),
+      );
+    }
+
     return Container(
       width: size,
       height: size,
@@ -52,22 +96,7 @@ class UserAvatar extends StatelessWidget {
             : null,
       ),
       alignment: Alignment.center,
-      child: bytes != null
-          ? Image.memory(
-              bytes,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-            )
-          : Text(
-              initial,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontSize: size * 0.4,
-                color: fgColor,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+      child: content,
     );
   }
 }

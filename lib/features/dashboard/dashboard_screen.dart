@@ -8,6 +8,7 @@ import '../../core/data/finance_models.dart';
 import '../../core/data/finance_store.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_utils.dart';
+import '../../shared/widgets/add_wallet_sheet.dart';
 import '../../shared/widgets/app_card.dart';
 import '../../shared/widgets/transaction_row.dart';
 import '../../shared/widgets/user_avatar.dart';
@@ -76,14 +77,58 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         setState(() => _hideBalance = !_hideBalance);
                       },
                     ),
-                    if (state.wallets.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.xl),
+                    const SizedBox(height: AppSpacing.xl),
+                    if (state.wallets.isNotEmpty)
                       _WalletsStrip(
                         wallets: state.wallets,
                         hideBalance: _hideBalance,
                         onOpenSettings: () => context.push('/settings'),
+                      )
+                    else
+                      AppCard(
+                        onTap: () => showAddWalletSheet(context, ref),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primaryContainer,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 20,
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Belum ada dompet',
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                  Text(
+                                    'Tambah Bank, E-Money, atau Tunai dulu',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: semantic.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              'Tambah',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
                     const SizedBox(height: AppSpacing.xl),
                     _SevenDayActivityCard(
                       transactions: state.transactions,

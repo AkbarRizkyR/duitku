@@ -304,22 +304,28 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
     );
 
     final wallets = state.wallets;
-    final activeWallet = wallets.firstWhere(
-      (w) => w.id == _selectedWalletId,
-      orElse: () => wallets.first,
-    );
-    final fallbackToWallet = wallets.length > 1
-        ? wallets.firstWhere(
-            (w) => w.id != activeWallet.id,
-            orElse: () => wallets.first,
-          )
-        : wallets.first;
-    final activeToWallet = wallets.firstWhere(
-      (w) => w.id == _toWalletId && w.id != activeWallet.id,
-      orElse: () => fallbackToWallet,
-    );
+    WalletItem? activeWallet;
+    if (wallets.isNotEmpty) {
+      activeWallet = wallets.firstWhere(
+        (w) => w.id == _selectedWalletId,
+        orElse: () => wallets.first,
+      );
+    }
+    WalletItem? activeToWallet;
+    if (wallets.isNotEmpty && activeWallet != null) {
+      final fallbackToWallet = wallets.length > 1
+          ? wallets.firstWhere(
+              (w) => w.id != activeWallet!.id,
+              orElse: () => wallets.first,
+            )
+          : wallets.first;
+      activeToWallet = wallets.firstWhere(
+        (w) => w.id == _toWalletId && w.id != activeWallet!.id,
+        orElse: () => fallbackToWallet,
+      );
+    }
 
-    final canSave = _amount > 0 && !_isSaving;
+    final canSave = _amount > 0 && !_isSaving && activeWallet != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -454,31 +460,35 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         spacing: AppSpacing.sm,
                         runSpacing: AppSpacing.sm,
                         children: [
-                          _MetaChip(
-                            icon: CategoryIcons.resolve(activeWallet.iconKey),
-                            label: switch (_type) {
-                              TransactionType.income =>
-                                'Masuk ke: ${activeWallet.name}',
-                              TransactionType.expense =>
-                                'Dari: ${activeWallet.name}',
-                              TransactionType.transfer =>
-                                'Dari: ${activeWallet.name}',
-                            },
-                            onTap: () => _pickWallet(
-                              wallets: wallets,
-                              currentId: activeWallet.id,
-                              title: _type == TransactionType.income
-                                  ? 'Pilih Dompet Tujuan'
-                                  : 'Pilih Sumber Dana',
-                              onSelected: (id) {
-                                setState(() => _selectedWalletId = id);
+                          if (activeWallet != null)
+                            _MetaChip(
+                              icon: CategoryIcons.resolve(activeWallet.iconKey),
+                              label: switch (_type) {
+                                TransactionType.income =>
+                                  'Masuk ke: ${activeWallet.name}',
+                                TransactionType.expense =>
+                                  'Dari: ${activeWallet.name}',
+                                TransactionType.transfer =>
+                                  'Dari: ${activeWallet.name}',
                               },
+                              onTap: () => _pickWallet(
+                                wallets: wallets,
+                                currentId: activeWallet!.id,
+                                title: _type == TransactionType.income
+                                    ? 'Pilih Dompet Tujuan'
+                                    : 'Pilih Sumber Dana',
+                                onSelected: (id) {
+                                  setState(() => _selectedWalletId = id);
+                                },
+                              ),
                             ),
-                          ),
-                          if (_type == TransactionType.income)
+                          if (activeWallet == null ||
+                              _type == TransactionType.income)
                             _MetaChip(
                               icon: Icons.add_rounded,
-                              label: 'Dompet Baru',
+                              label: activeWallet == null
+                                  ? 'Tambah Dompet Dulu'
+                                  : 'Dompet Baru',
                               showChevron: false,
                               highlighted: true,
                               onTap: () async {
@@ -495,14 +505,15 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                                 }
                               },
                             ),
-                          if (_type == TransactionType.transfer)
+                          if (_type == TransactionType.transfer &&
+                              activeToWallet != null)
                             _MetaChip(
                               icon:
                                   CategoryIcons.resolve(activeToWallet.iconKey),
                               label: 'Ke: ${activeToWallet.name}',
                               onTap: () => _pickWallet(
                                 wallets: wallets,
-                                currentId: activeToWallet.id,
+                                currentId: activeToWallet!.id,
                                 title: 'Pilih Dompet Tujuan',
                                 onSelected: (id) {
                                   setState(() => _toWalletId = id);
@@ -590,8 +601,8 @@ class _AddTransactionScreenState extends ConsumerState<AddTransactionScreen> {
                         ? () => _saveTransaction(
                               state,
                               activeCategory.id,
-                              activeWallet.id,
-                              activeToWallet.id,
+                              activeWallet!.id,
+                              activeToWallet?.id,
                             )
                         : null,
                     child: Text(

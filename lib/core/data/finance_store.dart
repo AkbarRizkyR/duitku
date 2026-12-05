@@ -3,18 +3,19 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../utils/date_utils.dart';
 import 'finance_models.dart';
 
-const _storageKey = 'duitku_finance_state_v1';
+const _prefsThemeKey = 'duitku_theme_mode';
+const _prefsOnboardingKey = 'duitku_onboarding_done';
 
 class FinanceState {
   const FinanceState({
     required this.isLoading,
     required this.userName,
     required this.userEmail,
-    required this.userPassword,
     this.userPhone = '',
     this.userJob = '',
     this.userBio = '',
@@ -34,7 +35,6 @@ class FinanceState {
   final bool isLoading;
   final String userName;
   final String userEmail;
-  final String userPassword;
   final String userPhone;
   final String userJob;
   final String userBio;
@@ -93,7 +93,6 @@ class FinanceState {
     bool? isLoading,
     String? userName,
     String? userEmail,
-    String? userPassword,
     String? userPhone,
     String? userJob,
     String? userBio,
@@ -114,7 +113,6 @@ class FinanceState {
       isLoading: isLoading ?? this.isLoading,
       userName: userName ?? this.userName,
       userEmail: userEmail ?? this.userEmail,
-      userPassword: userPassword ?? this.userPassword,
       userPhone: userPhone ?? this.userPhone,
       userJob: userJob ?? this.userJob,
       userBio: userBio ?? this.userBio,
@@ -136,89 +134,184 @@ class FinanceState {
 }
 
 class FinanceNotifier extends Notifier<FinanceState> {
+  SupabaseClient get _db => Supabase.instance.client;
+  String? get _uid => _db.auth.currentUser?.id;
+
   @override
   FinanceState build() {
-    Future.microtask(_loadFromStorage);
-    return _seedState(isLoading: true);
+    Future.microtask(_bootstrap);
+    return _emptyState(isLoading: true);
   }
 
-  Future<void> _loadFromStorage() async {
+  Future<void> _bootstrap() async {
+    final prefs = await SharedPreferences.getInstance();
+    final themeName = prefs.getString(_prefsThemeKey) ?? 'system';
+    final themeMode = ThemeMode.values.firstWhere(
+      (m) => m.name == themeName,
+      orElse: () => ThemeMode.system,
+    );
+    final onboardingDone = prefs.getBool(_prefsOnboardingKey) ?? false;
+
+    final user = _db.auth.currentUser;
+    if (user == null) {
+      state = _emptyState(
+        isLoading: false,
+        themeMode: themeMode,
+        hasCompletedOnboarding: onboardingDone,
+      );
+      return;
+    }
+
+    await _loadUserCloudData(
+      user: user,
+      themeMode: themeMode,
+      hasCompletedOnboarding: true,
+    );
+  }
+
+  Future<void> _loadUserCloudData({
+    required User user,
+    ThemeMode? themeMode,
+    bool hasCompletedOnboarding = true,
+  }) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
-      if (raw == null || raw.isEmpty) {
-        final seeded = _seedState(isLoading: false);
-        state = seeded;
-        await _persist(seeded);
-        return;
+      final profileRow = await _db
+          .from('profiles')
+          .select()
+          .eq('id', user.id)
+          .maybeSingle();
+
+      final walletRows = await _db
+          .from('wallets')
+          .select()
+          .eq('user_id', user.id)
+          .order('created_at', ascending: true);
+
+      final txRows = await _db
+          .from('transactions')
+          .select()
+          .eq('user_id', user.id)
+          .order('occurred_at', ascending: false);
+
+      final budgetRows = await _db
+          .from('budgets')
+          .select()
+          .eq('user_id', user.id);
+
+      final goalRows = await _db
+          .from('saving_goals')
+          .select()
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false);
+
+      final entryRows = await _db
+          .from('goal_entries')
+          .select()
+          .eq('user_id', user.id)
+          .order('occurred_at', ascending: false);
+
+      final entriesByGoal = <String, List<GoalEntryItem>>{};
+      for (final row in entryRows) {
+        final goalId = row['goal_id'] as String;
+        entriesByGoal.putIfAbsent(goalId, () => []).add(
+              GoalEntryItem(
+                id: row['id'] as String,
+                amount: (row['amount'] as num).toInt(),
+                isDeposit: row['is_deposit'] as bool? ?? true,
+                date: DateTime.parse(row['occurred_at'] as String).toLocal(),
+                note: row['note'] as String? ?? '',
+              ),
+            );
       }
 
-      final jsonMap = jsonDecode(raw) as Map<String, dynamic>;
-      final themeName = jsonMap['themeMode'] as String? ?? 'system';
-      final themeMode = ThemeMode.values.firstWhere(
-        (m) => m.name == themeName,
-        orElse: () => ThemeMode.system,
-      );
+      final wallets = walletRows
+          .map(
+            (r) => WalletItem(
+              id: r['id'] as String,
+              name: r['name'] as String,
+              balance: (r['balance'] as num).toInt(),
+              iconKey: r['icon_key'] as String? ?? 'wallet',
+              colorValue: r['color_value'] as int?,
+            ),
+          )
+          .toList();
 
+      final transactions = txRows
+          .map(
+            (r) => TransactionItem(
+              id: r['id'] as String,
+              type: TransactionType.values.firstWhere(
+                (t) => t.name == r['type'],
+                orElse: () => TransactionType.expense,
+              ),
+              amount: (r['amount'] as num).toInt(),
+              categoryId: r['category_id'] as String,
+              walletId: r['wallet_id'] as String,
+              toWalletId: r['to_wallet_id'] as String?,
+              date: DateTime.parse(r['occurred_at'] as String).toLocal(),
+              note: r['note'] as String? ?? '',
+            ),
+          )
+          .toList();
+
+      final budgets = budgetRows
+          .map(
+            (r) => BudgetItem(
+              id: r['id'] as String,
+              categoryId: r['category_id'] as String,
+              monthKey: r['month_key'] as String,
+              limitAmount: (r['limit_amount'] as num).toInt(),
+            ),
+          )
+          .toList();
+
+      final goals = goalRows
+          .map(
+            (r) => SavingGoalItem(
+              id: r['id'] as String,
+              name: r['name'] as String,
+              iconKey: r['icon_key'] as String? ?? 'savings',
+              targetAmount: (r['target_amount'] as num).toInt(),
+              savedAmount: (r['saved_amount'] as num).toInt(),
+              deadline: DateTime.parse(r['deadline'] as String).toLocal(),
+              entries: entriesByGoal[r['id'] as String] ?? const [],
+            ),
+          )
+          .toList();
+
+      final fallbackName =
+          (user.userMetadata?['full_name'] as String?)?.trim();
       state = FinanceState(
         isLoading: false,
-        userName: jsonMap['userName'] as String? ?? 'Akbar',
-        userEmail: jsonMap['userEmail'] as String? ?? 'akbar@duitku.id',
-        userPassword: jsonMap['userPassword'] as String? ?? '123456',
-        userPhone: jsonMap['userPhone'] as String? ?? '',
-        userJob: jsonMap['userJob'] as String? ?? '',
-        userBio: jsonMap['userBio'] as String? ?? '',
-        userAvatarBase64: jsonMap['userAvatarBase64'] as String?,
-        userAvatarColorValue: jsonMap['userAvatarColorValue'] as int?,
-        hasCompletedOnboarding:
-            jsonMap['hasCompletedOnboarding'] as bool? ?? false,
-        isLoggedIn: jsonMap['isLoggedIn'] as bool? ?? false,
-        biometricEnabled: jsonMap['biometricEnabled'] as bool? ?? true,
-        themeMode: themeMode,
-        wallets: (jsonMap['wallets'] as List<dynamic>? ?? [])
-            .map((e) => WalletItem.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        categories: (jsonMap['categories'] as List<dynamic>? ?? [])
-            .map((e) => CategoryItem.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        transactions: (jsonMap['transactions'] as List<dynamic>? ?? [])
-            .map((e) => TransactionItem.fromJson(e as Map<String, dynamic>))
-            .toList()
-          ..sort((a, b) => b.date.compareTo(a.date)),
-        budgets: (jsonMap['budgets'] as List<dynamic>? ?? [])
-            .map((e) => BudgetItem.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        goals: (jsonMap['goals'] as List<dynamic>? ?? [])
-            .map((e) => SavingGoalItem.fromJson(e as Map<String, dynamic>))
-            .toList(),
+        userName: (profileRow?['full_name'] as String?) ??
+            (fallbackName != null && fallbackName.isNotEmpty
+                ? fallbackName
+                : 'Pengguna'),
+        userEmail: (profileRow?['email'] as String?) ?? (user.email ?? ''),
+        userPhone: profileRow?['phone'] as String? ?? '',
+        userJob: profileRow?['job'] as String? ?? '',
+        userBio: profileRow?['bio'] as String? ?? '',
+        userAvatarBase64: profileRow?['avatar_url'] as String?,
+        userAvatarColorValue: profileRow?['avatar_color'] as int?,
+        hasCompletedOnboarding: hasCompletedOnboarding,
+        isLoggedIn: true,
+        biometricEnabled: profileRow?['biometric_enabled'] as bool? ?? false,
+        themeMode: themeMode ?? state.themeMode,
+        wallets: wallets,
+        categories: CategoryIcons.defaultCategories(),
+        transactions: transactions,
+        budgets: budgets,
+        goals: goals,
       );
     } catch (_) {
-      state = _seedState(isLoading: false);
+      state = _emptyState(
+        isLoading: false,
+        themeMode: themeMode ?? state.themeMode,
+        hasCompletedOnboarding: hasCompletedOnboarding,
+        isLoggedIn: true,
+        userEmail: user.email ?? '',
+      );
     }
-  }
-
-  Future<void> _persist(FinanceState next) async {
-    final prefs = await SharedPreferences.getInstance();
-    final payload = jsonEncode({
-      'userName': next.userName,
-      'userEmail': next.userEmail,
-      'userPassword': next.userPassword,
-      'userPhone': next.userPhone,
-      'userJob': next.userJob,
-      'userBio': next.userBio,
-      'userAvatarBase64': next.userAvatarBase64,
-      'userAvatarColorValue': next.userAvatarColorValue,
-      'hasCompletedOnboarding': next.hasCompletedOnboarding,
-      'isLoggedIn': next.isLoggedIn,
-      'biometricEnabled': next.biometricEnabled,
-      'themeMode': next.themeMode.name,
-      'wallets': next.wallets.map((w) => w.toJson()).toList(),
-      'categories': next.categories.map((c) => c.toJson()).toList(),
-      'transactions': next.transactions.map((t) => t.toJson()).toList(),
-      'budgets': next.budgets.map((b) => b.toJson()).toList(),
-      'goals': next.goals.map((g) => g.toJson()).toList(),
-    });
-    await prefs.setString(_storageKey, payload);
   }
 
   Future<void> addTransaction({
@@ -230,30 +323,51 @@ class FinanceNotifier extends Notifier<FinanceState> {
     required DateTime date,
     required String note,
   }) async {
+    final uid = _uid;
+    if (uid == null) return;
+
+    final inserted = await _db
+        .from('transactions')
+        .insert({
+          'user_id': uid,
+          'type': type.name,
+          'amount': amount,
+          'category_id': categoryId,
+          'wallet_id': walletId,
+          'to_wallet_id': type == TransactionType.transfer ? toWalletId : null,
+          'occurred_at': date.toUtc().toIso8601String(),
+          'note': note.trim(),
+        })
+        .select()
+        .single();
+
     final tx = TransactionItem(
-      id: 'tx_${DateTime.now().microsecondsSinceEpoch}',
+      id: inserted['id'] as String,
       type: type,
       amount: amount,
       categoryId: categoryId,
       walletId: walletId,
-      toWalletId: toWalletId,
+      toWalletId: type == TransactionType.transfer ? toWalletId : null,
       date: date,
       note: note.trim(),
     );
 
     final updatedWallets = _applyWalletDelta(state.wallets, tx, reverse: false);
+    await _syncWalletBalances(updatedWallets);
+
     final updatedTransactions = [tx, ...state.transactions]
       ..sort((a, b) => b.date.compareTo(a.date));
 
-    final next = state.copyWith(
+    state = state.copyWith(
       wallets: updatedWallets,
       transactions: updatedTransactions,
     );
-    state = next;
-    await _persist(next);
   }
 
   Future<void> deleteTransaction(String id) async {
+    final uid = _uid;
+    if (uid == null) return;
+
     TransactionItem? target;
     for (final tx in state.transactions) {
       if (tx.id == id) {
@@ -263,71 +377,78 @@ class FinanceNotifier extends Notifier<FinanceState> {
     }
     if (target == null) return;
 
+    await _db
+        .from('transactions')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', uid);
+
     final updatedWallets =
         _applyWalletDelta(state.wallets, target, reverse: true);
+    await _syncWalletBalances(updatedWallets);
+
     final updatedTransactions =
         state.transactions.where((t) => t.id != id).toList();
 
-    final next = state.copyWith(
+    state = state.copyWith(
       wallets: updatedWallets,
       transactions: updatedTransactions,
     );
-    state = next;
-    await _persist(next);
   }
 
   Future<void> restoreTransaction(TransactionItem tx) async {
-    final updatedWallets = _applyWalletDelta(state.wallets, tx, reverse: false);
-    final updatedTransactions = [tx, ...state.transactions]
-      ..sort((a, b) => b.date.compareTo(a.date));
-
-    final next = state.copyWith(
-      wallets: updatedWallets,
-      transactions: updatedTransactions,
+    await addTransaction(
+      type: tx.type,
+      amount: tx.amount,
+      categoryId: tx.categoryId,
+      walletId: tx.walletId,
+      toWalletId: tx.toWalletId,
+      date: tx.date,
+      note: tx.note,
     );
-    state = next;
-    await _persist(next);
   }
 
   Future<void> updateTransaction(TransactionItem updated) async {
-    TransactionItem? existing;
+    final uid = _uid;
+    if (uid == null) return;
+
+    TransactionItem? previous;
     for (final tx in state.transactions) {
       if (tx.id == updated.id) {
-        existing = tx;
+        previous = tx;
         break;
       }
     }
-    if (existing == null) return;
+    if (previous == null) return;
 
-    // Balikkan efek saldo transaksi lama, lalu terapkan saldo transaksi baru
-    var wallets = _applyWalletDelta(state.wallets, existing, reverse: true);
+    await _db
+        .from('transactions')
+        .update({
+          'type': updated.type.name,
+          'amount': updated.amount,
+          'category_id': updated.categoryId,
+          'wallet_id': updated.walletId,
+          'to_wallet_id':
+              updated.type == TransactionType.transfer ? updated.toWalletId : null,
+          'occurred_at': updated.date.toUtc().toIso8601String(),
+          'note': updated.note.trim(),
+        })
+        .eq('id', updated.id)
+        .eq('user_id', uid);
+
+    var wallets = _applyWalletDelta(state.wallets, previous, reverse: true);
     wallets = _applyWalletDelta(wallets, updated, reverse: false);
+    await _syncWalletBalances(wallets);
 
-    final updatedTransactions = state.transactions
-        .map((t) => t.id == updated.id ? updated : t)
+    final updatedList = state.transactions
+        .map((tx) => tx.id == updated.id ? updated : tx)
         .toList()
       ..sort((a, b) => b.date.compareTo(a.date));
 
-    final next = state.copyWith(
+    state = state.copyWith(
       wallets: wallets,
-      transactions: updatedTransactions,
+      transactions: updatedList,
     );
-    state = next;
-    await _persist(next);
-  }
-
-  Future<void> setThemeMode(ThemeMode mode) async {
-    final next = state.copyWith(themeMode: mode);
-    state = next;
-    await _persist(next);
-  }
-
-  Future<void> setUserName(String name) async {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return;
-    final next = state.copyWith(userName: trimmed);
-    state = next;
-    await _persist(next);
   }
 
   Future<void> upsertBudget({
@@ -335,36 +456,46 @@ class FinanceNotifier extends Notifier<FinanceState> {
     required String monthKey,
     required int limitAmount,
   }) async {
-    final existingIndex = state.budgets.indexWhere(
-      (b) => b.categoryId == categoryId && b.monthKey == monthKey,
+    final uid = _uid;
+    if (uid == null) return;
+
+    final row = await _db
+        .from('budgets')
+        .upsert(
+          {
+            'user_id': uid,
+            'category_id': categoryId,
+            'month_key': monthKey,
+            'limit_amount': limitAmount,
+          },
+          onConflict: 'user_id,category_id,month_key',
+        )
+        .select()
+        .single();
+
+    final item = BudgetItem(
+      id: row['id'] as String,
+      categoryId: categoryId,
+      monthKey: monthKey,
+      limitAmount: limitAmount,
     );
 
-    final updated = [...state.budgets];
-    if (existingIndex >= 0) {
-      updated[existingIndex] = updated[existingIndex].copyWith(
-        limitAmount: limitAmount,
-      );
-    } else {
-      updated.add(
-        BudgetItem(
-          id: 'b_${DateTime.now().microsecondsSinceEpoch}',
-          categoryId: categoryId,
-          monthKey: monthKey,
-          limitAmount: limitAmount,
-        ),
-      );
-    }
-
-    final next = state.copyWith(budgets: updated);
-    state = next;
-    await _persist(next);
+    final updated = [
+      ...state.budgets.where(
+        (b) => !(b.categoryId == categoryId && b.monthKey == monthKey),
+      ),
+      item,
+    ];
+    state = state.copyWith(budgets: updated);
   }
 
   Future<void> deleteBudget(String id) async {
-    final updated = state.budgets.where((b) => b.id != id).toList();
-    final next = state.copyWith(budgets: updated);
-    state = next;
-    await _persist(next);
+    final uid = _uid;
+    if (uid == null) return;
+    await _db.from('budgets').delete().eq('id', id).eq('user_id', uid);
+    state = state.copyWith(
+      budgets: state.budgets.where((b) => b.id != id).toList(),
+    );
   }
 
   Future<void> addGoal({
@@ -373,8 +504,24 @@ class FinanceNotifier extends Notifier<FinanceState> {
     required int targetAmount,
     required DateTime deadline,
   }) async {
+    final uid = _uid;
+    if (uid == null) return;
+
+    final row = await _db
+        .from('saving_goals')
+        .insert({
+          'user_id': uid,
+          'name': name.trim(),
+          'icon_key': iconKey,
+          'target_amount': targetAmount,
+          'saved_amount': 0,
+          'deadline': deadline.toUtc().toIso8601String(),
+        })
+        .select()
+        .single();
+
     final goal = SavingGoalItem(
-      id: 'g_${DateTime.now().microsecondsSinceEpoch}',
+      id: row['id'] as String,
       name: name.trim(),
       iconKey: iconKey,
       targetAmount: targetAmount,
@@ -383,16 +530,16 @@ class FinanceNotifier extends Notifier<FinanceState> {
       entries: const [],
     );
 
-    final next = state.copyWith(goals: [goal, ...state.goals]);
-    state = next;
-    await _persist(next);
+    state = state.copyWith(goals: [goal, ...state.goals]);
   }
 
   Future<void> deleteGoal(String id) async {
-    final updated = state.goals.where((g) => g.id != id).toList();
-    final next = state.copyWith(goals: updated);
-    state = next;
-    await _persist(next);
+    final uid = _uid;
+    if (uid == null) return;
+    await _db.from('saving_goals').delete().eq('id', id).eq('user_id', uid);
+    state = state.copyWith(
+      goals: state.goals.where((g) => g.id != id).toList(),
+    );
   }
 
   Future<void> addGoalEntry({
@@ -401,17 +548,35 @@ class FinanceNotifier extends Notifier<FinanceState> {
     required bool isDeposit,
     required String note,
   }) async {
+    final uid = _uid;
+    if (uid == null) return;
+
+    final now = DateTime.now();
+    final row = await _db
+        .from('goal_entries')
+        .insert({
+          'user_id': uid,
+          'goal_id': goalId,
+          'amount': amount,
+          'is_deposit': isDeposit,
+          'occurred_at': now.toUtc().toIso8601String(),
+          'note': note.trim(),
+        })
+        .select()
+        .single();
+
     final entry = GoalEntryItem(
-      id: 'ge_${DateTime.now().microsecondsSinceEpoch}',
+      id: row['id'] as String,
       amount: amount,
       isDeposit: isDeposit,
-      date: DateTime.now(),
+      date: now,
       note: note.trim(),
     );
 
+    int nextSaved = 0;
     final updatedGoals = state.goals.map((g) {
       if (g.id != goalId) return g;
-      final nextSaved = isDeposit
+      nextSaved = isDeposit
           ? g.savedAmount + amount
           : (g.savedAmount - amount).clamp(0, g.savedAmount);
       return g.copyWith(
@@ -420,9 +585,13 @@ class FinanceNotifier extends Notifier<FinanceState> {
       );
     }).toList();
 
-    final next = state.copyWith(goals: updatedGoals);
-    state = next;
-    await _persist(next);
+    await _db
+        .from('saving_goals')
+        .update({'saved_amount': nextSaved})
+        .eq('id', goalId)
+        .eq('user_id', uid);
+
+    state = state.copyWith(goals: updatedGoals);
   }
 
   Future<WalletItem> addWallet({
@@ -431,84 +600,195 @@ class FinanceNotifier extends Notifier<FinanceState> {
     required String iconKey,
     int? colorValue,
   }) async {
+    final uid = _uid;
+    if (uid == null) {
+      throw StateError('Pengguna belum masuk.');
+    }
+
+    final row = await _db
+        .from('wallets')
+        .insert({
+          'user_id': uid,
+          'name': name.trim(),
+          'balance': balance,
+          'icon_key': iconKey,
+          'color_value': colorValue,
+        })
+        .select()
+        .single();
+
     final wallet = WalletItem(
-      id: 'w_${DateTime.now().microsecondsSinceEpoch}',
-      name: name.trim(),
-      balance: balance,
-      iconKey: iconKey,
-      colorValue: colorValue,
+      id: row['id'] as String,
+      name: row['name'] as String,
+      balance: (row['balance'] as num).toInt(),
+      iconKey: row['icon_key'] as String? ?? iconKey,
+      colorValue: row['color_value'] as int?,
     );
-    final next = state.copyWith(wallets: [...state.wallets, wallet]);
-    state = next;
-    await _persist(next);
+    state = state.copyWith(wallets: [...state.wallets, wallet]);
     return wallet;
   }
 
-  Future<void> resetToSeedData() async {
-    final seeded = _seedState(isLoading: false);
-    state = seeded;
-    await _persist(seeded);
+  Future<void> resetToEmptyData() async {
+    final uid = _uid;
+    if (uid != null) {
+      await _db.from('goal_entries').delete().eq('user_id', uid);
+      await _db.from('saving_goals').delete().eq('user_id', uid);
+      await _db.from('budgets').delete().eq('user_id', uid);
+      await _db.from('transactions').delete().eq('user_id', uid);
+      await _db.from('wallets').delete().eq('user_id', uid);
+    }
+
+    state = state.copyWith(
+      wallets: const [],
+      transactions: const [],
+      budgets: const [],
+      goals: const [],
+    );
   }
 
   Future<void> completeOnboarding() async {
-    final next = state.copyWith(hasCompletedOnboarding: true);
-    state = next;
-    await _persist(next);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefsOnboardingKey, true);
+    state = state.copyWith(hasCompletedOnboarding: true);
   }
 
-  Future<void> registerAccount({
+  Future<void> setThemeMode(ThemeMode mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsThemeKey, mode.name);
+    state = state.copyWith(themeMode: mode);
+  }
+
+  Future<void> setUserName(String name) async {
+    final clean = name.trim();
+    if (clean.isEmpty) return;
+    final uid = _uid;
+    if (uid != null) {
+      await _db
+          .from('profiles')
+          .update({'full_name': clean, 'updated_at': DateTime.now().toUtc().toIso8601String()})
+          .eq('id', uid);
+    }
+    state = state.copyWith(userName: clean);
+  }
+
+  /// Mendaftarkan akun baru melalui Supabase Auth (password di-hash aman di server).
+  /// Mengembalikan null jika berhasil, atau pesan error jika gagal.
+  Future<String?> registerAccount({
     required String name,
     required String identifier,
     required String password,
+    bool? biometricEnabled,
+    String? initialWalletName,
+    int initialWalletBalance = 0,
+    String initialWalletIconKey = 'account_balance',
+    int? initialWalletColorValue,
   }) async {
     final cleanName = name.trim();
-    final cleanIdentifier = identifier.trim();
+    final cleanEmail = identifier.trim().toLowerCase();
 
-    final next = state.copyWith(
-      hasCompletedOnboarding: true,
-      isLoggedIn: true,
-      userName: cleanName.isNotEmpty ? cleanName : state.userName,
-      userEmail: cleanIdentifier,
-      userPassword: password,
-    );
-    state = next;
-    await _persist(next);
+    try {
+      final res = await _db.auth.signUp(
+        email: cleanEmail,
+        password: password,
+        data: {'full_name': cleanName},
+      );
+
+      final user = res.user;
+      if (user == null) {
+        return 'Gagal mendaftar. Coba lagi.';
+      }
+
+      if (res.session == null) {
+        return 'Akun dibuat! Cek email kamu untuk verifikasi lalu masuk.';
+      }
+
+      await _db.from('profiles').upsert({
+        'id': user.id,
+        'full_name': cleanName.isNotEmpty ? cleanName : 'Pengguna',
+        'email': cleanEmail,
+        'biometric_enabled': biometricEnabled ?? false,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+
+      if (initialWalletName != null && initialWalletName.trim().isNotEmpty) {
+        await _db.from('wallets').insert({
+          'user_id': user.id,
+          'name': initialWalletName.trim(),
+          'balance': initialWalletBalance,
+          'icon_key': initialWalletIconKey,
+          'color_value': initialWalletColorValue,
+        });
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsOnboardingKey, true);
+
+      await _loadUserCloudData(
+        user: user,
+        hasCompletedOnboarding: true,
+      );
+      return null;
+    } on AuthException catch (e) {
+      return _friendlyAuthError(e.message);
+    } catch (_) {
+      return 'Terjadi kesalahan koneksi. Periksa internet kamu dan coba lagi.';
+    }
   }
 
-  /// Mengembalikan null jika login berhasil, atau pesan error jika kredensial salah.
+  /// Login via Supabase Auth. Mengembalikan null jika berhasil, atau pesan error.
   Future<String?> loginWithCredentials({
     required String identifier,
     required String password,
   }) async {
-    final cleanIdentifier = identifier.trim().toLowerCase();
-    final savedEmail = state.userEmail.trim().toLowerCase();
+    final cleanEmail = identifier.trim().toLowerCase();
+    try {
+      final res = await _db.auth.signInWithPassword(
+        email: cleanEmail,
+        password: password,
+      );
+      final user = res.user;
+      if (user == null) {
+        return 'Email atau kata sandi salah.';
+      }
 
-    if (cleanIdentifier != savedEmail || password != state.userPassword) {
-      return 'Email/No. HP atau kata sandi salah. (Akun default: ${state.userEmail} / ${state.userPassword})';
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsOnboardingKey, true);
+
+      await _loadUserCloudData(
+        user: user,
+        hasCompletedOnboarding: true,
+      );
+      return null;
+    } on AuthException catch (e) {
+      return _friendlyAuthError(e.message);
+    } catch (_) {
+      return 'Gagal terhubung ke server. Periksa koneksi internet kamu.';
     }
-
-    final next = state.copyWith(
-      hasCompletedOnboarding: true,
-      isLoggedIn: true,
-    );
-    state = next;
-    await _persist(next);
-    return null;
   }
 
   Future<void> loginWithBiometric() async {
-    final next = state.copyWith(
+    final user = _db.auth.currentUser;
+    if (user == null) return;
+    await _loadUserCloudData(
+      user: user,
       hasCompletedOnboarding: true,
-      isLoggedIn: true,
     );
-    state = next;
-    await _persist(next);
+  }
+
+  Future<String?> sendPasswordResetEmail(String email) async {
+    try {
+      await _db.auth.resetPasswordForEmail(email.trim().toLowerCase());
+      return null;
+    } on AuthException catch (e) {
+      return _friendlyAuthError(e.message);
+    } catch (_) {
+      return 'Gagal mengirim tautan reset kata sandi.';
+    }
   }
 
   Future<void> updatePassword(String newPassword) async {
-    final next = state.copyWith(userPassword: newPassword);
-    state = next;
-    await _persist(next);
+    if (_db.auth.currentUser == null) return;
+    await _db.auth.updateUser(UserAttributes(password: newPassword));
   }
 
   Future<void> updateProfile({
@@ -521,32 +801,122 @@ class FinanceNotifier extends Notifier<FinanceState> {
     bool clearAvatar = false,
     int? userAvatarColorValue,
   }) async {
+    final uid = _uid;
     final cleanName = userName.trim();
     final cleanEmail = userEmail.trim();
-    final next = state.copyWith(
+    String? finalAvatarValue = clearAvatar ? null : userAvatarBase64;
+
+    // Jika user mengunggah foto baru (base64), simpan aman ke Supabase Storage bucket `avatars`
+    if (uid != null &&
+        !clearAvatar &&
+        userAvatarBase64 != null &&
+        userAvatarBase64.isNotEmpty &&
+        !userAvatarBase64.startsWith('http')) {
+      try {
+        final bytes = base64Decode(userAvatarBase64);
+        final path = '$uid/avatar.jpg';
+        await _db.storage.from('avatars').uploadBinary(
+              path,
+              bytes,
+              fileOptions: const FileOptions(
+                contentType: 'image/jpeg',
+                upsert: true,
+              ),
+            );
+        final publicUrl = _db.storage.from('avatars').getPublicUrl(path);
+        // Tambahkan cache-buster timestamp agar foto terbaru langsung tampil
+        finalAvatarValue =
+            '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
+      } catch (_) {
+        // Fallback ke base64 jika upload storage gagal
+        finalAvatarValue = userAvatarBase64;
+      }
+    } else if (uid != null && clearAvatar) {
+      try {
+        await _db.storage.from('avatars').remove(['$uid/avatar.jpg']);
+      } catch (_) {}
+    }
+
+    if (uid != null) {
+      await _db.from('profiles').upsert({
+        'id': uid,
+        'full_name': cleanName.isNotEmpty ? cleanName : state.userName,
+        'email': cleanEmail.isNotEmpty ? cleanEmail : state.userEmail,
+        'phone': userPhone.trim(),
+        'job': userJob.trim(),
+        'bio': userBio.trim(),
+        'avatar_url': finalAvatarValue,
+        'avatar_color': userAvatarColorValue,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+
+    state = state.copyWith(
       userName: cleanName.isNotEmpty ? cleanName : state.userName,
       userEmail: cleanEmail.isNotEmpty ? cleanEmail : state.userEmail,
       userPhone: userPhone.trim(),
       userJob: userJob.trim(),
       userBio: userBio.trim(),
-      userAvatarBase64: userAvatarBase64,
+      userAvatarBase64: finalAvatarValue,
       clearAvatar: clearAvatar,
       userAvatarColorValue: userAvatarColorValue,
     );
-    state = next;
-    await _persist(next);
   }
 
   Future<void> setBiometricEnabled(bool enabled) async {
-    final next = state.copyWith(biometricEnabled: enabled);
-    state = next;
-    await _persist(next);
+    final uid = _uid;
+    if (uid != null) {
+      await _db
+          .from('profiles')
+          .update({
+            'biometric_enabled': enabled,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .eq('id', uid);
+    }
+    state = state.copyWith(biometricEnabled: enabled);
   }
 
   Future<void> logout() async {
-    final next = state.copyWith(isLoggedIn: false);
-    state = next;
-    await _persist(next);
+    await _db.auth.signOut();
+    state = _emptyState(
+      isLoading: false,
+      themeMode: state.themeMode,
+      hasCompletedOnboarding: true,
+      isLoggedIn: false,
+    );
+  }
+
+  Future<void> _syncWalletBalances(List<WalletItem> wallets) async {
+    final uid = _uid;
+    if (uid == null) return;
+    for (final w in wallets) {
+      await _db
+          .from('wallets')
+          .update({'balance': w.balance})
+          .eq('id', w.id)
+          .eq('user_id', uid);
+    }
+  }
+
+  String _friendlyAuthError(String raw) {
+    final msg = raw.toLowerCase();
+    if (msg.contains('invalid login credentials')) {
+      return 'Email atau kata sandi salah.';
+    }
+    if (msg.contains('already registered') || msg.contains('already exists')) {
+      return 'Email ini sudah terdaftar. Silakan masuk.';
+    }
+    if (msg.contains('invalid email') || msg.contains('unable to validate email')) {
+      return 'Masukkan alamat email yang valid.';
+    }
+    if (msg.contains('email not confirmed')) {
+      return 'Email belum diverifikasi. Cek kotak masuk email kamu.';
+    }
+    if (msg.contains('rate limit')) {
+      return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.';
+    }
+    return raw;
   }
 
   List<WalletItem> _applyWalletDelta(
@@ -574,176 +944,26 @@ class FinanceNotifier extends Notifier<FinanceState> {
     }).toList();
   }
 
-  FinanceState _seedState({required bool isLoading}) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final monthKey = AppDateUtils.monthKey(now);
-
-    final wallets = const [
-      WalletItem(
-        id: 'w_main',
-        name: 'Dompet Utama (BCA)',
-        balance: 8450000,
-        iconKey: 'account_balance',
-      ),
-      WalletItem(
-        id: 'w_ewallet',
-        name: 'Dompet Digital',
-        balance: 1850000,
-        iconKey: 'wallet',
-      ),
-      WalletItem(
-        id: 'w_cash',
-        name: 'Uang Tunai',
-        balance: 2150000,
-        iconKey: 'payments',
-      ),
-    ];
-
-    final transactions = [
-      TransactionItem(
-        id: 'tx_1',
-        type: TransactionType.expense,
-        amount: 35000,
-        categoryId: 'cat_food',
-        walletId: 'w_main',
-        date: today.add(const Duration(hours: 12, minutes: 45)),
-        note: 'Makan Siang - Warteg Bu Kris',
-      ),
-      TransactionItem(
-        id: 'tx_2',
-        type: TransactionType.expense,
-        amount: 45000,
-        categoryId: 'cat_entertainment',
-        walletId: 'w_ewallet',
-        date: today.add(const Duration(hours: 9, minutes: 15)),
-        note: 'Kopi & Cemilan',
-      ),
-      TransactionItem(
-        id: 'tx_3',
-        type: TransactionType.income,
-        amount: 8000000,
-        categoryId: 'cat_salary',
-        walletId: 'w_main',
-        date: today.add(const Duration(hours: 8)),
-        note: 'Gaji Bulanan - PT Teknologi Maju',
-      ),
-      TransactionItem(
-        id: 'tx_4',
-        type: TransactionType.expense,
-        amount: 620000,
-        categoryId: 'cat_shopping',
-        walletId: 'w_main',
-        date: today.add(const Duration(hours: 10, minutes: 30)),
-        note: 'Belanja Bulanan - Supermarket',
-      ),
-      TransactionItem(
-        id: 'tx_5',
-        type: TransactionType.expense,
-        amount: 250000,
-        categoryId: 'cat_bills',
-        walletId: 'w_ewallet',
-        date: today.add(const Duration(hours: 11, minutes: 15)),
-        note: 'Tagihan Listrik PLN',
-      ),
-      TransactionItem(
-        id: 'tx_6',
-        type: TransactionType.expense,
-        amount: 120000,
-        categoryId: 'cat_transport',
-        walletId: 'w_ewallet',
-        date: today.subtract(const Duration(days: 4, hours: -18)),
-        note: 'Isi Bensin & Parkir',
-      ),
-      TransactionItem(
-        id: 'tx_7',
-        type: TransactionType.expense,
-        amount: 185000,
-        categoryId: 'cat_food',
-        walletId: 'w_cash',
-        date: today.subtract(const Duration(days: 5, hours: -19)),
-        note: 'Makan Malam Keluarga',
-      ),
-    ];
-
-    final budgets = [
-      BudgetItem(
-        id: 'b_food',
-        categoryId: 'cat_food',
-        monthKey: monthKey,
-        limitAmount: 1500000,
-      ),
-      BudgetItem(
-        id: 'b_shopping',
-        categoryId: 'cat_shopping',
-        monthKey: monthKey,
-        limitAmount: 800000,
-      ),
-      BudgetItem(
-        id: 'b_bills',
-        categoryId: 'cat_bills',
-        monthKey: monthKey,
-        limitAmount: 500000,
-      ),
-      BudgetItem(
-        id: 'b_transport',
-        categoryId: 'cat_transport',
-        monthKey: monthKey,
-        limitAmount: 400000,
-      ),
-    ];
-
-    final goals = [
-      SavingGoalItem(
-        id: 'g_emergency',
-        name: 'Dana Darurat',
-        iconKey: 'shield',
-        targetAmount: 20000000,
-        savedAmount: 12500000,
-        deadline: now.add(const Duration(days: 120)),
-        entries: [
-          GoalEntryItem(
-            id: 'ge_1',
-            amount: 2500000,
-            isDeposit: true,
-            date: today.subtract(const Duration(days: 5)),
-            note: 'Sisihan gaji bulan ini',
-          ),
-        ],
-      ),
-      SavingGoalItem(
-        id: 'g_laptop',
-        name: 'MacBook Pro Baru',
-        iconKey: 'laptop',
-        targetAmount: 18000000,
-        savedAmount: 7200000,
-        deadline: now.add(const Duration(days: 180)),
-        entries: [
-          GoalEntryItem(
-            id: 'ge_2',
-            amount: 1200000,
-            isDeposit: true,
-            date: today.subtract(const Duration(days: 10)),
-            note: 'Bonus proyek freelance',
-          ),
-        ],
-      ),
-    ];
-
+  FinanceState _emptyState({
+    required bool isLoading,
+    ThemeMode themeMode = ThemeMode.system,
+    bool hasCompletedOnboarding = false,
+    bool isLoggedIn = false,
+    String userEmail = '',
+  }) {
     return FinanceState(
       isLoading: isLoading,
-      userName: 'Akbar',
-      userEmail: 'akbar@duitku.id',
-      userPassword: '123456',
-      hasCompletedOnboarding: false,
-      isLoggedIn: false,
-      biometricEnabled: true,
-      themeMode: ThemeMode.system,
-      wallets: wallets,
+      userName: 'Pengguna',
+      userEmail: userEmail,
+      hasCompletedOnboarding: hasCompletedOnboarding,
+      isLoggedIn: isLoggedIn,
+      biometricEnabled: false,
+      themeMode: themeMode,
+      wallets: const [],
       categories: CategoryIcons.defaultCategories(),
-      transactions: transactions,
-      budgets: budgets,
-      goals: goals,
+      transactions: const [],
+      budgets: const [],
+      goals: const [],
     );
   }
 }

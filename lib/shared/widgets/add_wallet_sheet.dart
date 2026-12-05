@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_spacing.dart';
 import '../../core/data/finance_models.dart';
 import '../../core/data/finance_store.dart';
+import '../../core/utils/currency_formatter.dart';
 import 'app_toast.dart';
 
 class _WalletPreset {
@@ -208,7 +208,7 @@ Future<WalletItem?> showAddWalletSheet(
   _WalletPreset selectedPreset = _walletKinds[0].presets.first;
 
   final nameController = TextEditingController(text: selectedPreset.name);
-  final balanceController = TextEditingController(text: '0');
+  final balanceController = TextEditingController();
 
   final created = await showModalBottomSheet<WalletItem>(
     context: context,
@@ -355,7 +355,7 @@ Future<WalletItem?> showAddWalletSheet(
                     TextField(
                       controller: balanceController,
                       keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      inputFormatters: const [RupiahInputFormatter()],
                       decoration: const InputDecoration(
                         prefixText: 'Rp ',
                         hintText: '0',
@@ -368,7 +368,7 @@ Future<WalletItem?> showAddWalletSheet(
                       final name = nameController.text.trim();
                       if (name.isEmpty) return;
                       final balance = showInitialBalance
-                          ? (int.tryParse(balanceController.text) ?? 0)
+                          ? CurrencyFormatter.parse(balanceController.text)
                           : 0;
 
                       final newWallet =

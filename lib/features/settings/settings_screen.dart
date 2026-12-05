@@ -20,9 +20,9 @@ class SettingsScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Reset Data?'),
+        title: const Text('Kosongkan Semua Data?'),
         content: const Text(
-          'Semua transaksi, anggaran, dan tabungan akan dikembalikan ke data contoh awal.',
+          'Semua dompet, transaksi, anggaran, dan tabungan akan dihapus menjadi kosong (Rp 0). Akun profil kamu tetap tersimpan.',
         ),
         actions: [
           TextButton(
@@ -32,18 +32,19 @@ class SettingsScreen extends ConsumerWidget {
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: TextButton.styleFrom(foregroundColor: semantic.expense),
-            child: const Text('Reset'),
+            child: const Text('Kosongkan'),
           ),
         ],
       ),
     );
 
     if (confirmed != true || !context.mounted) return;
-    await ref.read(financeProvider.notifier).resetToSeedData();
+    await ref.read(financeProvider.notifier).resetToEmptyData();
     if (!context.mounted) return;
     AppToast.show(
       context,
-      message: 'Data dikembalikan ke awal',
+      message: 'Semua data dikosongkan',
+      subtitle: 'Saldo, dompet, & transaksi kembali ke 0',
       type: AppToastType.info,
       duration: const Duration(seconds: 2),
     );
@@ -208,43 +209,56 @@ class SettingsScreen extends ConsumerWidget {
                 ],
               ),
               AppCard(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    for (int i = 0; i < state.wallets.length; i++) ...[
-                      if (i > 0) const Divider(height: 1),
-                      ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: (state.wallets[i].color ??
-                                  theme.colorScheme.primary)
-                              .withValues(alpha: 0.14),
-                          foregroundColor: state.wallets[i].color ??
-                              theme.colorScheme.primary,
-                          child: Icon(
-                            CategoryIcons.resolve(state.wallets[i].iconKey),
-                            size: 20,
-                          ),
+                padding: state.wallets.isEmpty
+                    ? const EdgeInsets.all(AppSpacing.lg)
+                    : EdgeInsets.zero,
+                child: state.wallets.isEmpty
+                    ? Text(
+                        'Belum ada dompet. Ketuk + Tambah untuk membuat dompet pertama.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: semantic.textSecondary,
                         ),
-                        title: Text(
-                          state.wallets[i].name,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        subtitle: Text(
-                          CategoryIcons.walletTypeLabel(
-                            state.wallets[i].iconKey,
-                          ),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        trailing: Text(
-                          CurrencyFormatter.format(state.wallets[i].balance),
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
+                      )
+                    : Column(
+                        children: [
+                          for (int i = 0; i < state.wallets.length; i++) ...[
+                            if (i > 0) const Divider(height: 1),
+                            ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: (state.wallets[i].color ??
+                                        theme.colorScheme.primary)
+                                    .withValues(alpha: 0.14),
+                                foregroundColor: state.wallets[i].color ??
+                                    theme.colorScheme.primary,
+                                child: Icon(
+                                  CategoryIcons.resolve(
+                                    state.wallets[i].iconKey,
+                                  ),
+                                  size: 20,
+                                ),
+                              ),
+                              title: Text(
+                                state.wallets[i].name,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              subtitle: Text(
+                                CategoryIcons.walletTypeLabel(
+                                  state.wallets[i].iconKey,
+                                ),
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              trailing: Text(
+                                CurrencyFormatter.format(
+                                  state.wallets[i].balance,
+                                ),
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
-                  ],
-                ),
               ),
               const SizedBox(height: AppSpacing.xl),
               // Data & Akun
@@ -289,15 +303,15 @@ class SettingsScreen extends ConsumerWidget {
                     const Divider(height: 1),
                     ListTile(
                       leading: Icon(
-                        Icons.restart_alt_rounded,
+                        Icons.delete_sweep_outlined,
                         color: semantic.warning,
                       ),
                       title: Text(
-                        'Reset ke Data Contoh',
+                        'Reset / Kosongkan Semua Data',
                         style: theme.textTheme.titleMedium,
                       ),
                       subtitle: const Text(
-                        'Kembalikan saldo, transaksi, anggaran, dan tabungan awal',
+                        'Hapus semua dompet, transaksi, anggaran, dan tabungan jadi 0',
                       ),
                       onTap: () => _confirmReset(context, ref),
                     ),
