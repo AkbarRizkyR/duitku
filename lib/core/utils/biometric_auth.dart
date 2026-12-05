@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 
+import 'biometric_auth_stub.dart'
+    if (dart.library.js_interop) 'biometric_auth_web.dart' as web_biometric;
+
 class BiometricAuthResult {
   const BiometricAuthResult({
     required this.authenticated,
@@ -15,7 +18,9 @@ class BiometricAuth {
   static final LocalAuthentication _auth = LocalAuthentication();
 
   static Future<bool> hasFaceBiometric() async {
-    if (kIsWeb) return false;
+    if (kIsWeb) {
+      return web_biometric.hasWebFaceBiometric();
+    }
     try {
       final available = await _auth.getAvailableBiometrics();
       return available.contains(BiometricType.face);
@@ -26,11 +31,17 @@ class BiometricAuth {
 
   static Future<BiometricAuthResult> authenticate({
     required String reason,
+    bool isRegistration = false,
+    String? userEmail,
   }) async {
     if (kIsWeb) {
-      return const BiometricAuthResult(
-        authenticated: false,
-        errorMessage: 'Biometrik hanya tersedia di perangkat iOS dan Android.',
+      final result = await web_biometric.authenticateWeb(
+        isRegistration: isRegistration,
+        userEmail: userEmail,
+      );
+      return BiometricAuthResult(
+        authenticated: result.authenticated,
+        errorMessage: result.errorMessage,
       );
     }
 

@@ -286,6 +286,8 @@ class SettingsScreen extends ConsumerWidget {
                           final result = await BiometricAuth.authenticate(
                             reason:
                                 'Verifikasi biometrik untuk mengaktifkan login cepat',
+                            isRegistration: true,
+                            userEmail: state.userEmail,
                           );
                           if (!context.mounted) return;
                           if (!result.authenticated) {

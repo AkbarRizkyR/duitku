@@ -113,6 +113,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() => _isBiometricLoading = true);
     final result = await BiometricAuth.authenticate(
       reason: 'Verifikasi identitas untuk masuk ke Duitku',
+      userEmail: finance.userEmail,
     );
     if (!mounted) return;
     setState(() => _isBiometricLoading = false);

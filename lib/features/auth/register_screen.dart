@@ -238,6 +238,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
     final result = await BiometricAuth.authenticate(
       reason: 'Verifikasi biometrik untuk mengaktifkan masuk cepat di Duitku',
+      isRegistration: true,
+      userEmail: _emailController.text.trim(),
     );
     if (!mounted) return;
 
