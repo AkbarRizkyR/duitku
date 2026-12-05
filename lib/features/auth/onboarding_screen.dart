@@ -61,15 +61,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Future<void> _finishOnboarding() async {
     final state = ref.read(financeProvider);
+    await ref.read(financeProvider.notifier).completeOnboarding();
+    if (!mounted) return;
     if (state.isLoggedIn) {
-      await ref.read(financeProvider.notifier).completeOnboarding();
-      if (!mounted) return;
       context.go('/dashboard');
     } else if (state.userEmail.isEmpty) {
       context.go('/register');
     } else {
-      await ref.read(financeProvider.notifier).completeOnboarding();
-      if (!mounted) return;
       context.go('/login');
     }
   }

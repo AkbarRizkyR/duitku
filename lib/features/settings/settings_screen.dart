@@ -6,6 +6,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_spacing.dart';
 import '../../core/data/finance_models.dart';
 import '../../core/data/finance_store.dart';
+import '../../core/utils/biometric_auth.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/add_wallet_sheet.dart';
 import '../../shared/widgets/app_card.dart';
@@ -280,8 +281,27 @@ class SettingsScreen extends ConsumerWidget {
                         'Aktifkan verifikasi biometrik saat masuk',
                       ),
                       value: state.biometricEnabled,
-                      onChanged: (value) {
-                        ref
+                      onChanged: (value) async {
+                        if (value) {
+                          final result = await BiometricAuth.authenticate(
+                            reason:
+                                'Verifikasi biometrik untuk mengaktifkan login cepat',
+                          );
+                          if (!context.mounted) return;
+                          if (!result.authenticated) {
+                            if (result.errorMessage != null) {
+                              AppToast.show(
+                                context,
+                                message: 'Biometrik Gagal',
+                                subtitle: result.errorMessage!,
+                                type: AppToastType.danger,
+                                duration: const Duration(seconds: 3),
+                              );
+                            }
+                            return;
+                          }
+                        }
+                        await ref
                             .read(financeProvider.notifier)
                             .setBiometricEnabled(value);
                       },

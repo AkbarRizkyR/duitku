@@ -10,6 +10,7 @@ import 'finance_models.dart';
 
 const _prefsThemeKey = 'duitku_theme_mode';
 const _prefsOnboardingKey = 'duitku_onboarding_done';
+const _prefsBiometricKey = 'duitku_biometric_enabled';
 
 class FinanceState {
   const FinanceState({
@@ -136,6 +137,8 @@ class FinanceState {
 class FinanceNotifier extends Notifier<FinanceState> {
   SupabaseClient get _db => Supabase.instance.client;
   String? get _uid => _db.auth.currentUser?.id;
+  bool get canLoginWithBiometric =>
+      _db.auth.currentUser != null && state.biometricEnabled;
 
   @override
   FinanceState build() {
@@ -151,6 +154,7 @@ class FinanceNotifier extends Notifier<FinanceState> {
       orElse: () => ThemeMode.system,
     );
     final onboardingDone = prefs.getBool(_prefsOnboardingKey) ?? false;
+    final biometricEnabled = prefs.getBool(_prefsBiometricKey) ?? false;
 
     final user = _db.auth.currentUser;
     if (user == null) {
@@ -158,6 +162,20 @@ class FinanceNotifier extends Notifier<FinanceState> {
         isLoading: false,
         themeMode: themeMode,
         hasCompletedOnboarding: onboardingDone,
+        biometricEnabled: biometricEnabled,
+      );
+      return;
+    }
+
+    // Jika biometrik aktif, tahan di halaman login sampai user verifikasi Face ID / Sidik Jari
+    if (biometricEnabled) {
+      state = _emptyState(
+        isLoading: false,
+        themeMode: themeMode,
+        hasCompletedOnboarding: true,
+        isLoggedIn: false,
+        biometricEnabled: true,
+        userEmail: user.email ?? '',
       );
       return;
     }
@@ -279,6 +297,10 @@ class FinanceNotifier extends Notifier<FinanceState> {
           )
           .toList();
 
+      final biometricEnabled = profileRow?['biometric_enabled'] as bool? ?? false;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefsBiometricKey, biometricEnabled);
+
       final fallbackName =
           (user.userMetadata?['full_name'] as String?)?.trim();
       state = FinanceState(
@@ -295,7 +317,7 @@ class FinanceNotifier extends Notifier<FinanceState> {
         userAvatarColorValue: profileRow?['avatar_color'] as int?,
         hasCompletedOnboarding: hasCompletedOnboarding,
         isLoggedIn: true,
-        biometricEnabled: profileRow?['biometric_enabled'] as bool? ?? false,
+        biometricEnabled: biometricEnabled,
         themeMode: themeMode ?? state.themeMode,
         wallets: wallets,
         categories: CategoryIcons.defaultCategories(),
@@ -698,7 +720,18 @@ class FinanceNotifier extends Notifier<FinanceState> {
         return 'Gagal mendaftar. Coba lagi.';
       }
 
+      // Supabase mengembalikan identities kosong jika email sudah terdaftar
+      if (user.identities != null && user.identities!.isEmpty) {
+        return 'Email ini sudah terdaftar. Silakan masuk.';
+      }
+
       if (res.session == null) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_prefsOnboardingKey, true);
+        state = state.copyWith(
+          hasCompletedOnboarding: true,
+          userEmail: cleanEmail,
+        );
         return 'Akun dibuat! Cek email kamu untuk verifikasi lalu masuk.';
       }
 
@@ -722,6 +755,7 @@ class FinanceNotifier extends Notifier<FinanceState> {
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_prefsOnboardingKey, true);
+      await prefs.setBool(_prefsBiometricKey, biometricEnabled ?? false);
 
       await _loadUserCloudData(
         user: user,
@@ -766,13 +800,16 @@ class FinanceNotifier extends Notifier<FinanceState> {
     }
   }
 
-  Future<void> loginWithBiometric() async {
+  Future<String?> loginWithBiometric() async {
     final user = _db.auth.currentUser;
-    if (user == null) return;
+    if (user == null) {
+      return 'Sesi telah berakhir. Masuk dengan email dan kata sandi terlebih dahulu.';
+    }
     await _loadUserCloudData(
       user: user,
       hasCompletedOnboarding: true,
     );
+    return null;
   }
 
   Future<String?> sendPasswordResetEmail(String email) async {
@@ -864,6 +901,9 @@ class FinanceNotifier extends Notifier<FinanceState> {
   }
 
   Future<void> setBiometricEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefsBiometricKey, enabled);
+
     final uid = _uid;
     if (uid != null) {
       await _db
@@ -949,6 +989,7 @@ class FinanceNotifier extends Notifier<FinanceState> {
     ThemeMode themeMode = ThemeMode.system,
     bool hasCompletedOnboarding = false,
     bool isLoggedIn = false,
+    bool biometricEnabled = false,
     String userEmail = '',
   }) {
     return FinanceState(
@@ -957,7 +998,7 @@ class FinanceNotifier extends Notifier<FinanceState> {
       userEmail: userEmail,
       hasCompletedOnboarding: hasCompletedOnboarding,
       isLoggedIn: isLoggedIn,
-      biometricEnabled: false,
+      biometricEnabled: biometricEnabled,
       themeMode: themeMode,
       wallets: const [],
       categories: CategoryIcons.defaultCategories(),

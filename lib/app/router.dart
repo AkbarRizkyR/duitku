@@ -112,9 +112,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (!isPublicRoute) {
           return finance.hasCompletedOnboarding ? '/login' : '/onboarding';
         }
-        if (location == '/login' && !finance.hasCompletedOnboarding) {
-          return '/onboarding';
-        }
         return null;
       }
 

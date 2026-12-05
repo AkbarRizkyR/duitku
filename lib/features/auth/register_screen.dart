@@ -6,6 +6,7 @@ import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_spacing.dart';
 import '../../core/data/finance_models.dart';
 import '../../core/data/finance_store.dart';
+import '../../core/utils/biometric_auth.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../shared/widgets/app_card.dart';
 import '../../shared/widgets/app_toast.dart';
@@ -169,6 +170,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   bool _isSubmitting = false;
 
   @override
+  void initState() {
+    super.initState();
+    _detectBiometricType();
+  }
+
+  Future<void> _detectBiometricType() async {
+    final hasFace = await BiometricAuth.hasFaceBiometric();
+    if (!mounted) return;
+    setState(() => _useFaceId = hasFace);
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
@@ -222,12 +235,28 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Future<void> _scanBiometric() async {
     if (_isScanning || _biometricRegistered) return;
     setState(() => _isScanning = true);
-    await Future<void>.delayed(const Duration(milliseconds: 800));
+
+    final result = await BiometricAuth.authenticate(
+      reason: 'Verifikasi biometrik untuk mengaktifkan masuk cepat di Duitku',
+    );
     if (!mounted) return;
+
     setState(() {
       _isScanning = false;
-      _biometricRegistered = true;
+      if (result.authenticated) {
+        _biometricRegistered = true;
+      }
     });
+
+    if (!result.authenticated && result.errorMessage != null) {
+      AppToast.show(
+        context,
+        message: 'Verifikasi Biometrik Gagal',
+        subtitle: result.errorMessage!,
+        type: AppToastType.danger,
+        duration: const Duration(seconds: 3),
+      );
+    }
   }
 
   Future<void> _completeSetup({required bool enableBiometric}) async {
@@ -735,29 +764,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  ChoiceChip(
-                    avatar: const Icon(Icons.face_rounded, size: 18),
-                    label: const Text('Face ID'),
-                    selected: _useFaceId,
-                    onSelected: _isScanning || _biometricRegistered
-                        ? null
-                        : (_) => setState(() => _useFaceId = true),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  ChoiceChip(
-                    avatar: const Icon(Icons.fingerprint_rounded, size: 18),
-                    label: const Text('Sidik Jari'),
-                    selected: !_useFaceId,
-                    onSelected: _isScanning || _biometricRegistered
-                        ? null
-                        : (_) => setState(() => _useFaceId = false),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xxl),
+              const SizedBox(height: AppSpacing.md),
               Center(
                 child: GestureDetector(
                   onTap: _scanBiometric,

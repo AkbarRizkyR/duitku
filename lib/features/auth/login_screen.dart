@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_spacing.dart';
 import '../../core/data/finance_store.dart';
+import '../../core/utils/biometric_auth.dart';
 import '../../shared/widgets/app_card.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -19,7 +20,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _rememberMe = true;
+  bool _isBiometricLoading = false;
+  bool _hasFaceBiometric = false;
   String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    final savedEmail = ref.read(financeProvider).userEmail;
+    if (savedEmail.isNotEmpty) {
+      _identifierController.text = savedEmail;
+    }
+    _detectBiometricType();
+  }
+
+  Future<void> _detectBiometricType() async {
+    final hasFace = await BiometricAuth.hasFaceBiometric();
+    if (!mounted) return;
+    setState(() => _hasFaceBiometric = hasFace);
+  }
 
   @override
   void dispose() {
@@ -54,6 +73,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _handleBiometricLogin() async {
+    if (_isBiometricLoading) return;
     final finance = ref.read(financeProvider);
     if (!finance.biometricEnabled) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -67,19 +87,44 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
-    final verified = await showModalBottomSheet<bool>(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.bottomSheet),
+    final notifier = ref.read(financeProvider.notifier);
+    if (!notifier.canLoginWithBiometric) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Sesi telah berakhir. Masuk dengan email dan kata sandi terlebih dahulu.',
+          ),
+          duration: Duration(seconds: 3),
         ),
-      ),
-      builder: (_) => _BiometricPromptSheet(userEmail: finance.userEmail),
-    );
+      );
+      return;
+    }
 
-    if (verified != true || !mounted) return;
-    await ref.read(financeProvider.notifier).loginWithBiometric();
+    setState(() => _isBiometricLoading = true);
+    final result = await BiometricAuth.authenticate(
+      reason: 'Verifikasi identitas untuk masuk ke Duitku',
+    );
     if (!mounted) return;
+    setState(() => _isBiometricLoading = false);
+
+    if (!result.authenticated) {
+      if (result.errorMessage != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result.errorMessage!),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+      return;
+    }
+
+    final error = await notifier.loginWithBiometric();
+    if (!mounted) return;
+    if (error != null) {
+      setState(() => _errorText = error);
+      return;
+    }
     context.go('/dashboard');
   }
 
@@ -224,9 +269,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: AppSpacing.sm + 2),
                         OutlinedButton.icon(
-                          onPressed: _handleBiometricLogin,
-                          icon: const Icon(Icons.fingerprint_rounded, size: 22),
-                          label: const Text('Masuk dengan Sidik Jari / Face ID'),
+                          onPressed:
+                              _isBiometricLoading ? null : _handleBiometricLogin,
+                          icon: Icon(
+                            _hasFaceBiometric
+                                ? Icons.face_rounded
+                                : Icons.fingerprint_rounded,
+                            size: 22,
+                          ),
+                          label: Text(
+                            _hasFaceBiometric
+                                ? 'Masuk dengan Face ID'
+                                : 'Masuk dengan Sidik Jari / Face ID',
+                          ),
                         ),
                       ],
                     ),
@@ -251,173 +306,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BiometricPromptSheet extends StatefulWidget {
-  const _BiometricPromptSheet({required this.userEmail});
-
-  final String userEmail;
-
-  @override
-  State<_BiometricPromptSheet> createState() => _BiometricPromptSheetState();
-}
-
-class _BiometricPromptSheetState extends State<_BiometricPromptSheet> {
-  bool _useFaceId = false;
-  bool _isScanning = false;
-  bool _isVerified = false;
-
-  Future<void> _startVerification() async {
-    if (_isScanning || _isVerified) return;
-    setState(() => _isScanning = true);
-    await Future<void>.delayed(const Duration(milliseconds: 800));
-    if (!mounted) return;
-    setState(() {
-      _isScanning = false;
-      _isVerified = true;
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 450));
-    if (!mounted) return;
-    Navigator.of(context).pop(true);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semantic = context.semanticColors;
-
-    final statusColor = _isVerified
-        ? semantic.income
-        : theme.colorScheme.primary;
-
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xl,
-          AppSpacing.md,
-          AppSpacing.xl,
-          AppSpacing.xl,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.outline,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              _useFaceId ? 'Verifikasi Face ID' : 'Verifikasi Sidik Jari',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Masuk sebagai ${widget.userEmail}',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: semantic.textSecondary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                ChoiceChip(
-                  avatar: const Icon(Icons.fingerprint_rounded, size: 18),
-                  label: const Text('Sidik Jari'),
-                  selected: !_useFaceId,
-                  onSelected: _isScanning
-                      ? null
-                      : (_) => setState(() => _useFaceId = false),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                ChoiceChip(
-                  avatar: const Icon(Icons.face_rounded, size: 18),
-                  label: const Text('Face ID'),
-                  selected: _useFaceId,
-                  onSelected: _isScanning
-                      ? null
-                      : (_) => setState(() => _useFaceId = true),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            Center(
-              child: GestureDetector(
-                onTap: _startVerification,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  width: 84,
-                  height: 84,
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.14),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: statusColor,
-                      width: _isScanning ? 3 : 1.5,
-                    ),
-                  ),
-                  child: _isScanning
-                      ? Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 3,
-                            color: statusColor,
-                          ),
-                        )
-                      : Icon(
-                          _isVerified
-                              ? Icons.check_rounded
-                              : (_useFaceId
-                                  ? Icons.face_rounded
-                                  : Icons.fingerprint_rounded),
-                          size: 42,
-                          color: statusColor,
-                        ),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              _isVerified
-                  ? 'Berhasil diverifikasi!'
-                  : (_isScanning
-                      ? (_useFaceId
-                          ? 'Memindai wajah...'
-                          : 'Memindai sidik jari...')
-                      : 'Ketuk ikon atau tombol di bawah untuk verifikasi'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: _isVerified ? semantic.income : semantic.textSecondary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            ElevatedButton(
-              onPressed: _isScanning || _isVerified ? null : _startVerification,
-              child: Text(
-                _useFaceId ? 'Pindai Face ID' : 'Pindai Sidik Jari',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextButton(
-              onPressed: _isScanning
-                  ? null
-                  : () => Navigator.of(context).pop(false),
-              child: const Text('Batal'),
-            ),
-          ],
         ),
       ),
     );
