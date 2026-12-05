@@ -20,6 +20,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _rememberMe = true;
+  bool _isSubmitting = false;
   bool _isBiometricLoading = false;
   bool _hasFaceBiometric = false;
   String? _errorText;
@@ -48,6 +49,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    if (_isSubmitting) return;
     final identifier = _identifierController.text.trim();
     final password = _passwordController.text;
 
@@ -58,17 +60,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+
     final error = await ref.read(financeProvider.notifier).loginWithCredentials(
           identifier: identifier,
           password: password,
         );
     if (!mounted) return;
     if (error != null) {
-      setState(() => _errorText = error);
+      setState(() {
+        _isSubmitting = false;
+        _errorText = error;
+      });
       return;
     }
 
-    setState(() => _errorText = null);
+    setState(() => _isSubmitting = false);
     context.go('/dashboard');
   }
 
@@ -257,13 +267,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         ElevatedButton(
-                          onPressed: _handleLogin,
-                          child: const Row(
+                          onPressed: _isSubmitting ? null : _handleLogin,
+                          child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text('Masuk'),
-                              SizedBox(width: AppSpacing.sm),
-                              Icon(Icons.arrow_forward_rounded, size: 18),
+                              Text(_isSubmitting ? 'Memproses...' : 'Masuk'),
+                              const SizedBox(width: AppSpacing.sm),
+                              const Icon(Icons.arrow_forward_rounded, size: 18),
                             ],
                           ),
                         ),

@@ -65,8 +65,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (!mounted) return;
     if (state.isLoggedIn) {
       context.go('/dashboard');
-    } else if (state.userEmail.isEmpty) {
-      context.go('/register');
     } else {
       context.go('/login');
     }

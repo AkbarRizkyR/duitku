@@ -318,7 +318,7 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                       subtitle: const Text('Buka panduan awal aplikasi'),
                       trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => context.go('/onboarding'),
+                      onTap: () => context.push('/onboarding?preview=1'),
                     ),
                     const Divider(height: 1),
                     ListTile(

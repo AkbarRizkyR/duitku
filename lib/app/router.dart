@@ -107,16 +107,26 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       final location = state.matchedLocation;
       final isPublicRoute = _publicAuthRoutes.contains(location);
+      final isOnboardingPreview =
+          state.uri.queryParameters['preview'] == '1';
 
       if (!finance.isLoggedIn) {
         if (!isPublicRoute) {
           return finance.hasCompletedOnboarding ? '/login' : '/onboarding';
         }
+        // Jika onboarding sudah selesai, langsung arahkan ke login (jangan terjebak di onboarding)
+        if (location == '/onboarding' &&
+            finance.hasCompletedOnboarding &&
+            !isOnboardingPreview) {
+          return '/login';
+        }
         return null;
       }
 
-      // Sudah login: cegah balik ke halaman login/register
-      if (location == '/login' || location == '/register') {
+      // Sudah login: cegah balik ke halaman auth/onboarding (kecuali preview dari Pengaturan)
+      if (location == '/login' ||
+          location == '/register' ||
+          (location == '/onboarding' && !isOnboardingPreview)) {
         return '/dashboard';
       }
       return null;

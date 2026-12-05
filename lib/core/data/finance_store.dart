@@ -735,22 +735,26 @@ class FinanceNotifier extends Notifier<FinanceState> {
         return 'Akun dibuat! Cek email kamu untuk verifikasi lalu masuk.';
       }
 
-      await _db.from('profiles').upsert({
-        'id': user.id,
-        'full_name': cleanName.isNotEmpty ? cleanName : 'Pengguna',
-        'email': cleanEmail,
-        'biometric_enabled': biometricEnabled ?? false,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
-
-      if (initialWalletName != null && initialWalletName.trim().isNotEmpty) {
-        await _db.from('wallets').insert({
-          'user_id': user.id,
-          'name': initialWalletName.trim(),
-          'balance': initialWalletBalance,
-          'icon_key': initialWalletIconKey,
-          'color_value': initialWalletColorValue,
+      try {
+        await _db.from('profiles').upsert({
+          'id': user.id,
+          'full_name': cleanName.isNotEmpty ? cleanName : 'Pengguna',
+          'email': cleanEmail,
+          'biometric_enabled': biometricEnabled ?? false,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
         });
+
+        if (initialWalletName != null && initialWalletName.trim().isNotEmpty) {
+          await _db.from('wallets').insert({
+            'user_id': user.id,
+            'name': initialWalletName.trim(),
+            'balance': initialWalletBalance,
+            'icon_key': initialWalletIconKey,
+            'color_value': initialWalletColorValue,
+          });
+        }
+      } catch (_) {
+        // Jangan gagalkan login jika sinkronisasi awal profil/dompet terkendala
       }
 
       final prefs = await SharedPreferences.getInstance();
